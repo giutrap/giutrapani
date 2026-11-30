@@ -2132,3 +2132,34 @@ body{font-size:18px;line-height:1.4}
 .live-screen-count-select{margin:5px 0 8px;padding:10px;border:1px solid #d5dbe2;border-radius:3px;background:#fff;color:var(--ink);font:inherit}
 @media(max-width:900px){.live-screen-grid[data-count="3"],.live-screen-grid[data-count="4"]{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media(max-width:560px){.live-screen-grid[data-count="2"],.live-screen-grid[data-count="3"],.live-screen-grid[data-count="4"]{grid-template-columns:1fr}.live-screen-grid{gap:14px}}
+
+
+/* Homepage: la Multilive occupa tutta la fascia superiore; i Trend seguono */
+.top-feature-grid{
+  grid-template-columns:minmax(0,1fr)!important;
+  gap:20px!important;
+  align-items:start!important;
+}
+.top-feature-grid #live-section{
+  grid-column:1/-1;
+  width:100%!important;
+  max-width:none!important;
+  margin:0!important;
+}
+.top-feature-grid #live-section .live-screen-grid{width:100%}
+.top-feature-grid #trends-section{
+  grid-column:1/-1;
+  width:100%!important;
+  margin:0!important;
+}
+.top-feature-grid #trends-section .trends-list{
+  grid-template-rows:none!important;
+  grid-template-columns:repeat(2,minmax(0,1fr));
+  align-items:stretch;
+}
+.top-feature-grid #trends-section .keyword-card{height:auto!important;min-height:76px}
+@media(max-width:760px){
+  .top-feature-grid{grid-template-columns:minmax(0,1fr)!important;gap:16px!important}
+  .top-feature-grid #live-section,.top-feature-grid #trends-section{grid-column:1}
+  .top-feature-grid #trends-section .trends-list{grid-template-columns:minmax(0,1fr)!important}
+}
