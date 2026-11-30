@@ -167,8 +167,10 @@ async function initDatabase() {
   await pool.query("CREATE TABLE IF NOT EXISTS featured_news (id INTEGER PRIMARY KEY CHECK (id = 1), article JSONB NOT NULL, pinned_at TIMESTAMPTZ NOT NULL DEFAULT NOW())");
   await pool.query("CREATE TABLE IF NOT EXISTS editorial_highlights (slot TEXT PRIMARY KEY CHECK (slot IN ('featured','urgent','developing')), article JSONB NOT NULL, pinned_at TIMESTAMPTZ NOT NULL DEFAULT NOW())");
   await pool.query("INSERT INTO editorial_highlights (slot,article,pinned_at) SELECT 'featured',article,pinned_at FROM featured_news WHERE id=1 ON CONFLICT (slot) DO NOTHING");
-  await pool.query("CREATE TABLE IF NOT EXISTS live_settings (id INTEGER PRIMARY KEY CHECK (id = 1), enabled BOOLEAN NOT NULL DEFAULT FALSE, video_id TEXT NOT NULL DEFAULT '', title TEXT NOT NULL DEFAULT '', description TEXT NOT NULL DEFAULT '', updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW())");
-  await pool.query("INSERT INTO live_settings (id, enabled, video_id, title, description) VALUES (1, TRUE, 'WUTDiO_fXdE', 'Diretta di prova', 'Primo test del player YouTube di Breaking') ON CONFLICT (id) DO NOTHING");
+  await pool.query("CREATE TABLE IF NOT EXISTS live_settings (id INTEGER PRIMARY KEY CHECK (id = 1), enabled BOOLEAN NOT NULL DEFAULT FALSE, video_id TEXT NOT NULL DEFAULT '', title TEXT NOT NULL DEFAULT '', description TEXT NOT NULL DEFAULT '', screens JSONB NOT NULL DEFAULT '[]'::jsonb, updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW())");
+  await pool.query("ALTER TABLE live_settings ADD COLUMN IF NOT EXISTS screens JSONB NOT NULL DEFAULT '[]'::jsonb");
+  await pool.query("INSERT INTO live_settings (id, enabled, video_id, title, description, screens) VALUES (1, TRUE, 'WUTDiO_fXdE', 'Diretta di prova', 'Primo test del player YouTube di Breaking', jsonb_build_array(jsonb_build_object('videoId','WUTDiO_fXdE','label',''))) ON CONFLICT (id) DO NOTHING");
+  await pool.query("UPDATE live_settings SET screens = jsonb_build_array(jsonb_build_object('videoId',video_id,'label','')) WHERE id=1 AND jsonb_array_length(screens)=0 AND video_id <> ''");
   await pool.query("CREATE TABLE IF NOT EXISTS podcast_settings (id INTEGER PRIMARY KEY CHECK (id = 1), enabled BOOLEAN NOT NULL DEFAULT FALSE, episode_id TEXT NOT NULL DEFAULT '', url TEXT NOT NULL DEFAULT '', title TEXT NOT NULL DEFAULT '', description TEXT NOT NULL DEFAULT '', updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW())");
   await pool.query("INSERT INTO podcast_settings (id, enabled, episode_id, url, title, description) VALUES (1, TRUE, '76168692', 'https://www.spreaker.com/episode/speciale-midterm-negli-usa-i-democratici-stravincono-le-elezioni-di-meta-mandato--76168692', 'Speciale Midterm negli USA: i Democratici stravincono le elezioni di metà mandato', 'Speciale dedicato alle elezioni di metà mandato negli Stati Uniti.') ON CONFLICT (id) DO NOTHING");
   await pool.query("CREATE TABLE IF NOT EXISTS media_settings (id INTEGER PRIMARY KEY CHECK (id = 1), enabled BOOLEAN NOT NULL DEFAULT FALSE, post_id TEXT NOT NULL DEFAULT '', url TEXT NOT NULL DEFAULT '', title TEXT NOT NULL DEFAULT '', caption TEXT NOT NULL DEFAULT '', updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW())");
@@ -492,11 +494,12 @@ app.post('/api/redazione/poll/hide', requireRedazione, async (req,res) => {
 
 app.get('/api/live', async (req,res) => {
   try {
-    if (!pool) return res.json({ enabled:false, videoId:'', title:'', description:'' });
-    const result = await pool.query('SELECT enabled,video_id,title,description FROM live_settings WHERE id=1');
+    if (!pool) return res.json({ enabled:false, videoId:'', screens:[], screenCount:1, title:'', description:'' });
+    const result = await pool.query('SELECT enabled,video_id,title,description,screens FROM live_settings WHERE id=1');
     const live = result.rows[0] || {};
-    res.json({ enabled:live.enabled === true, videoId:live.video_id || '', title:live.title || '', description:live.description || '' });
-  } catch { res.status(500).json({ error:'Stato della diretta non disponibile.' }); }
+    const screens = Array.isArray(live.screens) && live.screens.length ? live.screens : (live.video_id ? [{videoId:live.video_id,label:''}] : []);
+    res.json({ enabled:live.enabled===true, videoId:live.video_id||'', screens, screenCount:screens.length||1, title:live.title||'', description:live.description||'' });
+  } catch { res.status(500).json({ error:'Stato della multilive non disponibile.' }); }
 });
 app.get('/api/podcast', async (req,res) => {
   try {
@@ -638,33 +641,41 @@ app.get('/api/redazione/insights', async (req,res) => {
 });
 app.get('/api/redazione/live', async (req,res) => {
   try {
-    if (!pool) return res.status(503).json({ error:'Archivio non configurato.' });
-    const result = await pool.query('SELECT enabled,video_id,title,description FROM live_settings WHERE id=1');
-    const live = result.rows[0] || {};
-    res.json({ enabled:live.enabled === true, videoId:live.video_id || '', title:live.title || '', description:live.description || '' });
-  } catch { res.status(500).json({ error:'Impostazioni LIVE non disponibili.' }); }
+    if (!pool) return res.status(503).json({error:'Archivio non configurato.'});
+    const result=await pool.query('SELECT enabled,video_id,title,description,screens FROM live_settings WHERE id=1'),live=result.rows[0]||{};
+    const screens=Array.isArray(live.screens)&&live.screens.length?live.screens:(live.video_id?[{videoId:live.video_id,label:''}]:[]);
+    res.json({enabled:live.enabled===true,videoId:live.video_id||'',screens,screenCount:screens.length||1,title:live.title||'',description:live.description||''});
+  } catch {res.status(500).json({error:'Impostazioni MULTILIVE non disponibili.'});}
 });
 app.put('/api/redazione/live', async (req,res) => {
   try {
-    if (!pool) return res.status(503).json({ error:'Archivio non configurato.' });
-    const { enabled=false, url='', title='', description='' } = req.body || {};
-    let videoId = '';
-    if (enabled) {
-      let parsed;
-      try { parsed = new URL(String(url)); } catch { return res.status(400).json({ error:'Inserisci un link YouTube valido.' }); }
-      const host = parsed.hostname.toLowerCase().replace(/^www\./,'');
-      if (!['youtube.com','m.youtube.com','youtu.be','youtube-nocookie.com'].includes(host)) return res.status(400).json({ error:'Il collegamento deve appartenere a YouTube.' });
-      const pathParts = parsed.pathname.split('/').filter(Boolean);
-      const embedIndex = pathParts.findIndex(part => ['embed','live','shorts'].includes(part));
-      videoId = host === 'youtu.be' ? pathParts[0] : (parsed.searchParams.get('v') || (embedIndex >= 0 ? pathParts[embedIndex + 1] : '') || '');
-      if (!/^[A-Za-z0-9_-]{11}$/.test(videoId || '')) return res.status(400).json({ error:'Non riesco a riconoscere l’ID del video. Usa il link standard della diretta YouTube.' });
+    if (!pool) return res.status(503).json({error:'Archivio non configurato.'});
+    const body=req.body||{},enabled=body.enabled===true;
+    let screensJson=null,screens=[],videoId='';
+    if(enabled){
+      const count=Number(body.screenCount||(Array.isArray(body.screens)?body.screens.length:1));
+      if(!Number.isInteger(count)||count<1||count>4)return res.status(400).json({error:'Puoi pubblicare da 1 a 4 schermi.'});
+      const incoming=Array.isArray(body.screens)?body.screens:[{url:body.url||'',label:''}];
+      for(let i=0;i<count;i++){
+        const entry=incoming[i]||{},raw=String(entry.url||entry.videoUrl||'').trim();
+        if(!raw)return res.status(400).json({error:'Inserisci il link YouTube dello schermo '+(i+1)+'.'});
+        let parsed;try{parsed=new URL(raw);}catch{return res.status(400).json({error:'Il link dello schermo '+(i+1)+' non è un URL valido.'});}
+        const host=parsed.hostname.toLowerCase().replace(/^www\./,'');
+        if(!['youtube.com','m.youtube.com','youtu.be','youtube-nocookie.com'].includes(host))return res.status(400).json({error:'Lo schermo '+(i+1)+' deve contenere un link YouTube.'});
+        const parts=parsed.pathname.split('/').filter(Boolean),embedIndex=parts.findIndex(x=>['embed','live','shorts'].includes(x));
+        const id=host==='youtu.be'?parts[0]:(parsed.searchParams.get('v')||(embedIndex>=0?parts[embedIndex+1]:'')||'');
+        if(!/^[A-Za-z0-9_-]{11}$/.test(id||''))return res.status(400).json({error:'Non riconosco l’ID YouTube dello schermo '+(i+1)+'. Usa il link della diretta o del video.'});
+        screens.push({videoId:id,label:String(entry.label||'').trim().slice(0,80)});
+      }
+      videoId=screens[0].videoId;screensJson=JSON.stringify(screens);
     }
-    const safeTitle = String(title || '').trim().slice(0,140);
-    const safeDescription = String(description || '').trim().slice(0,400);
-    const result = await pool.query('INSERT INTO live_settings (id,enabled,video_id,title,description,updated_at) VALUES (1,$1,$2,$3,$4,NOW()) ON CONFLICT (id) DO UPDATE SET enabled=EXCLUDED.enabled,video_id=EXCLUDED.video_id,title=EXCLUDED.title,description=EXCLUDED.description,updated_at=NOW() RETURNING enabled,video_id,title,description',[Boolean(enabled),videoId,safeTitle,safeDescription]);
-    const live = result.rows[0];
-    res.json({ enabled:live.enabled === true, videoId:live.video_id || '', title:live.title || '', description:live.description || '' });
-  } catch { res.status(500).json({ error:'Non è stato possibile aggiornare la diretta.' }); }
+    const title=String(body.title||'').trim().slice(0,140),description=String(body.description||'').trim().slice(0,400);
+    const result=await pool.query(
+      'INSERT INTO live_settings (id,enabled,video_id,title,description,screens,updated_at) VALUES (1,$1,$2,$3,$4,COALESCE($5::jsonb,\'[]\'::jsonb),NOW()) ON CONFLICT (id) DO UPDATE SET enabled=EXCLUDED.enabled,video_id=CASE WHEN $5::jsonb IS NULL THEN live_settings.video_id ELSE EXCLUDED.video_id END,title=CASE WHEN $5::jsonb IS NULL THEN live_settings.title ELSE EXCLUDED.title END,description=CASE WHEN $5::jsonb IS NULL THEN live_settings.description ELSE EXCLUDED.description END,screens=COALESCE($5::jsonb,live_settings.screens),updated_at=NOW() RETURNING enabled,video_id,title,description,screens',
+      [enabled,videoId,title,description,screensJson]);
+    const live=result.rows[0]||{},saved=Array.isArray(live.screens)?live.screens:[];
+    res.json({enabled:live.enabled===true,videoId:live.video_id||'',screens:saved,screenCount:saved.length||1,title:live.title||'',description:live.description||''});
+  } catch(error) {console.error('[MULTILIVE] Salvataggio non riuscito:',error.message);res.status(500).json({error:'Non è stato possibile aggiornare la multilive.'});}
 });
 app.get('/api/redazione/podcast', async (req,res) => {
   try {
