@@ -954,7 +954,10 @@ function renderMedia(data) {
   state.media = data || null;
   const enabled = Boolean(data && data.enabled && data.postUrl);
   mediaEls.section.hidden = !enabled;
-  if (!enabled) return;
+  if (!enabled) {
+    render();
+    return;
+  }
   mediaEls.section.querySelector('#media-card-link').href = data.postUrl;
   mediaEls.title.textContent = data.title || 'Il meme';
   mediaEls.caption.textContent = data.caption || '';
