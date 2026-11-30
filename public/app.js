@@ -863,15 +863,11 @@ document.addEventListener('keydown', event => { if (event.key === 'Escape') clos
 
 
 const liveEls = {
-  section: document.getElementById('live-section'),
-  player: document.getElementById('live-player'),
-  loadButton: document.getElementById('live-load-button'),
-  title: document.getElementById('live-title'),
-  description: document.getElementById('live-description'),
-  url: document.getElementById('live-url'),
-  adminTitle: document.getElementById('live-admin-title'),
-  adminDescription: document.getElementById('live-admin-description'),
-  message: document.getElementById('live-admin-message')
+  section: document.getElementById('live-section'), grid:document.getElementById('live-screen-grid'),
+  countLabel:document.getElementById('live-screen-count-label'), title:document.getElementById('live-title'),
+  description:document.getElementById('live-description'), screenCount:document.getElementById('live-screen-count'),
+  screenFields:document.getElementById('live-screen-fields'), adminTitle:document.getElementById('live-admin-title'),
+  adminDescription:document.getElementById('live-admin-description'), message:document.getElementById('live-admin-message')
 };
 const podcastEls = {
   section: document.getElementById('podcast-section'), player: document.getElementById('podcast-player'),
@@ -999,64 +995,68 @@ document.getElementById('media-disable').addEventListener('click', async () => {
 });
 
 function youtubeWatchUrl(videoId) { return 'https://www.youtube.com/watch?v=' + encodeURIComponent(videoId); }
+function syncLiveScreenFields() {
+  const count=Math.max(1,Math.min(4,Number(liveEls.screenCount.value)||1));
+  liveEls.screenFields.querySelectorAll('.live-screen-field').forEach(field=>{field.hidden=Number(field.dataset.screen)>count;});
+}
+liveEls.screenCount.addEventListener('change',syncLiveScreenFields);
 function renderLive(data) {
-  const enabled = Boolean(data && data.enabled && data.videoId);
-  liveEls.section.hidden = !enabled;
-  if (!enabled) { liveEls.player.src = ''; liveEls.player.hidden = true; liveEls.loadButton.hidden = false; return; }
-  const videoId = encodeURIComponent(data.videoId);
-  liveEls.player.dataset.embedUrl = 'https://www.youtube-nocookie.com/embed/' + videoId + '?autoplay=1&rel=0';
-  liveEls.player.src = '';
-  liveEls.player.hidden = true;
-  liveEls.loadButton.hidden = false;
-  liveEls.loadButton.style.backgroundImage = 'linear-gradient(0deg,rgba(8,18,30,.48),rgba(8,18,30,.12)),url("https://i.ytimg.com/vi/' + videoId + '/hqdefault.jpg")';
-  liveEls.title.textContent = data.title || 'Diretta speciale';
-  liveEls.description.textContent = data.description || '';
+  const screens=Array.isArray(data&&data.screens)&&data.screens.length?data.screens.filter(x=>x&&x.videoId):(data&&data.videoId?[{videoId:data.videoId,label:''}]:[]);
+  const enabled=Boolean(data&&data.enabled&&screens.length);
+  liveEls.section.hidden=!enabled;liveEls.grid.replaceChildren();
+  if(!enabled)return;
+  const count=Math.min(4,screens.length);liveEls.grid.dataset.count=String(count);
+  liveEls.countLabel.textContent=count+(count===1?' DIRETTA':' DIRETTE');
+  liveEls.title.textContent=data.title||'Dirette in tempo reale';liveEls.title.hidden=!data.title;
+  liveEls.description.textContent=data.description||'';liveEls.description.hidden=!data.description;
+  screens.slice(0,4).forEach((screen,index)=>{
+    const videoId=String(screen.videoId||'');if(!/^[A-Za-z0-9_-]{11}$/.test(videoId))return;
+    const card=document.createElement('article');card.className='live-screen-card';
+    if(screen.label){const label=document.createElement('h3');label.className='live-screen-label';label.textContent=screen.label;card.appendChild(label);}
+    const wrap=document.createElement('div');wrap.className='live-player-wrap live-screen-player';
+    const button=document.createElement('button');button.type='button';button.className='live-load-button';button.setAttribute('aria-label','Avvia la diretta YouTube '+(index+1));
+    button.style.backgroundImage='linear-gradient(0deg,rgba(8,18,30,.48),rgba(8,18,30,.12)),url("https://i.ytimg.com/vi/'+encodeURIComponent(videoId)+'/hqdefault.jpg")';
+    const icon=document.createElement('span');icon.className='live-play-icon';icon.setAttribute('aria-hidden','true');
+    const textLabel=document.createElement('span');textLabel.className='live-load-label';textLabel.textContent='AVVIA DIRETTA '+(index+1);button.append(icon,textLabel);
+    const iframe=document.createElement('iframe');iframe.hidden=true;iframe.title=screen.label||('Diretta YouTube '+(index+1));iframe.src='';
+    iframe.allow='accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share';iframe.referrerPolicy='strict-origin-when-cross-origin';iframe.allowFullscreen=true;
+    button.addEventListener('click',()=>{iframe.src='https://www.youtube-nocookie.com/embed/'+encodeURIComponent(videoId)+'?autoplay=1&rel=0';iframe.hidden=false;button.hidden=true;sendInsight('live_open');});
+    wrap.append(button,iframe);card.appendChild(wrap);liveEls.grid.appendChild(card);
+  });
 }
-liveEls.loadButton.addEventListener('click',()=>{
-  const url=liveEls.player.dataset.embedUrl;
-  if(!url)return;
-  liveEls.player.src=url;
-  liveEls.player.hidden=false;
-  liveEls.loadButton.hidden=true;
-  sendInsight('live_open');
+async function loadLivePublic(){try{const r=await fetch('/api/live');if(r.ok)renderLive(await r.json());}catch(e){console.warn('Stato MULTILIVE non disponibile',e);}}
+async function loadLiveAdmin(){
+  try{
+    const r=await redRequest('/api/redazione/live'),data=await r.json().catch(()=>({}));
+    if(!r.ok){liveEls.message.textContent=data.error||'Impostazioni MULTILIVE non disponibili.';return;}
+    const screens=Array.isArray(data.screens)?data.screens:(data.videoId?[{videoId:data.videoId,label:''}]:[]);
+    const count=Math.max(1,Math.min(4,Number(data.screenCount||screens.length||1)));liveEls.screenCount.value=String(count);
+    liveEls.screenFields.querySelectorAll('.live-screen-field').forEach(field=>{
+      const i=Number(field.dataset.screen)-1,screen=screens[i]||{};
+      field.querySelector('input[type="url"]').value=screen.videoId?youtubeWatchUrl(screen.videoId):'';
+      const labelInput=field.querySelector('input[type="text"]');if(labelInput)labelInput.value=screen.label||'';
+      field.hidden=i>=count;
+    });
+    liveEls.adminTitle.value=data.title||'';liveEls.adminDescription.value=data.description||'';syncLiveScreenFields();
+    liveEls.message.textContent=data.enabled?'Multilive attiva: '+count+(count===1?' schermo pubblicato.':' schermi pubblicati.'):'Multilive non pubblicata. Puoi preparare da 1 a 4 schermi.';
+  }catch{liveEls.message.textContent='Impossibile caricare le impostazioni MULTILIVE.';}
+}
+document.getElementById('live-save').addEventListener('click',async()=>{
+  const screenCount=Number(liveEls.screenCount.value),screens=[];
+  for(let i=1;i<=screenCount;i++){const field=liveEls.screenFields.querySelector('[data-screen="'+i+'"]');screens.push({url:field.querySelector('input[type="url"]').value.trim(),label:field.querySelector('input[type="text"]').value.trim()});}
+  const payload={screens,screenCount,title:liveEls.adminTitle.value.trim(),description:liveEls.adminDescription.value.trim(),enabled:true};
+  liveEls.message.textContent='Pubblicazione delle dirette in corso…';
+  try{const r=await redRequest('/api/redazione/live',{method:'PUT',body:JSON.stringify(payload)}),data=await r.json().catch(()=>({}));
+    if(!r.ok){liveEls.message.textContent=data.error||'Pubblicazione non riuscita.';return;}
+    liveEls.message.textContent='Multilive pubblicata nella homepage: '+screenCount+(screenCount===1?' schermo.':' schermi.');renderLive(data);
+  }catch{liveEls.message.textContent='Errore di connessione durante la pubblicazione.';}
 });
-async function loadLivePublic() {
-  try {
-    const response = await fetch('/api/live');
-    if (response.ok) renderLive(await response.json());
-  } catch (error) { console.warn('Stato LIVE non disponibile', error); }
-}
-async function loadLiveAdmin() {
-  try {
-    const response = await redRequest('/api/redazione/live');
-    const data = await response.json().catch(() => ({}));
-    if (!response.ok) { liveEls.message.textContent = data.error || 'Impostazioni LIVE non disponibili.'; return; }
-    liveEls.url.value = data.videoId ? youtubeWatchUrl(data.videoId) : '';
-    liveEls.adminTitle.value = data.title || '';
-    liveEls.adminDescription.value = data.description || '';
-    liveEls.message.textContent = data.enabled ? 'Diretta attualmente attiva.' : 'Nessuna diretta attiva.';
-  } catch { liveEls.message.textContent = 'Impossibile caricare le impostazioni LIVE.'; }
-}
-document.getElementById('live-save').addEventListener('click', async () => {
-  const payload = { url: liveEls.url.value.trim(), title: liveEls.adminTitle.value.trim(), description: liveEls.adminDescription.value.trim(), enabled: true };
-  liveEls.message.textContent = 'Salvataggio in corso…';
-  try {
-    const response = await redRequest('/api/redazione/live', { method:'PUT', body:JSON.stringify(payload) });
-    const data = await response.json().catch(() => ({}));
-    if (!response.ok) { liveEls.message.textContent = data.error || 'Salvataggio non riuscito.'; return; }
-    liveEls.message.textContent = 'Diretta attivata e pubblicata nella homepage.';
-    renderLive(data);
-  } catch { liveEls.message.textContent = 'Errore di connessione durante il salvataggio.'; }
-});
-document.getElementById('live-disable').addEventListener('click', async () => {
-  liveEls.message.textContent = 'Disattivazione in corso…';
-  try {
-    const response = await redRequest('/api/redazione/live', { method:'PUT', body:JSON.stringify({ enabled:false }) });
-    const data = await response.json().catch(() => ({}));
-    if (!response.ok) { liveEls.message.textContent = data.error || 'Disattivazione non riuscita.'; return; }
-    liveEls.message.textContent = 'Diretta disattivata.';
-    renderLive(data);
-  } catch { liveEls.message.textContent = 'Errore di connessione durante la disattivazione.'; }
+document.getElementById('live-disable').addEventListener('click',async()=>{
+  liveEls.message.textContent='Ritiro della multilive in corso…';
+  try{const r=await redRequest('/api/redazione/live',{method:'PUT',body:JSON.stringify({enabled:false})}),data=await r.json().catch(()=>({}));
+    if(!r.ok){liveEls.message.textContent=data.error||'Ritiro non riuscito.';return;}
+    liveEls.message.textContent='Multilive ritirata dalla homepage. I link restano salvati in Redazione.';renderLive(data);
+  }catch{liveEls.message.textContent='Errore di connessione durante il ritiro.';}
 });
 
 loadPollPublic();
