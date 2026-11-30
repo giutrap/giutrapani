@@ -2231,3 +2231,15 @@ body{font-size:18px;line-height:1.4}
   }
   .top-feature-grid #trends-section .keyword-card{border-radius:8px!important}
 }
+
+
+/* Player YouTube: angoli arrotondati e clipping uniforme anche su anteprima e iframe */
+.top-feature-grid #live-section .live-screen-player{
+  border-radius:10px!important;
+  overflow:hidden!important;
+  isolation:isolate;
+}
+.top-feature-grid #live-section .live-screen-player .live-load-button,
+.top-feature-grid #live-section .live-screen-player iframe{
+  border-radius:10px!important;
+}
