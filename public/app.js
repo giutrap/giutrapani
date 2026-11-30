@@ -1006,7 +1006,7 @@ function renderLive(data) {
   liveEls.section.hidden=!enabled;liveEls.grid.replaceChildren();
   if(!enabled)return;
   const count=Math.min(4,screens.length);liveEls.grid.dataset.count=String(count);
-  liveEls.countLabel.textContent=count+(count===1?' DIRETTA':' DIRETTE');
+  liveEls.countLabel.textContent='';liveEls.countLabel.hidden=true;
   liveEls.title.textContent=data.title||'Dirette in tempo reale';liveEls.title.hidden=!data.title;
   liveEls.description.textContent=data.description||'';liveEls.description.hidden=!data.description;
   screens.slice(0,4).forEach((screen,index)=>{
