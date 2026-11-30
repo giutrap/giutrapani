@@ -27,10 +27,10 @@
   <main class="container">
     <section id="live-blog-promo" class="live-blog-promo" hidden aria-label="Live Blog della redazione"></section>
     <section class="top-feature-grid" aria-label="Live e trend del giorno">
-      <section id="live-section" class="live-section" hidden aria-label="Diretta speciale">
-        <div class="live-heading"><span class="live-pill">LIVE</span></div>
-        <div class="live-player-wrap"><button type="button" id="live-load-button" class="live-load-button" aria-label="Avvia la diretta YouTube"><span class="live-play-icon" aria-hidden="true"></span><span class="live-load-label">GUARDA LA DIRETTA</span></button><iframe hidden id="live-player" title="Diretta YouTube di Breaking" src="" allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share" referrerpolicy="strict-origin-when-cross-origin" allowfullscreen></iframe></div>
+      <section id="live-section" class="live-section" hidden aria-label="Multilive YouTube">
+        <div class="live-heading"><span class="live-pill">MULTILIVE</span><span id="live-screen-count-label" class="live-screen-count-label"></span></div>
         <h2 id="live-title"></h2><p id="live-description"></p>
+        <div id="live-screen-grid" class="live-screen-grid" data-count="1"></div>
       </section>
       <section id="trends-section" class="trends-section" aria-label="Trend del flusso">
         <div class="trends-heading"><div class="trends-title-group"><span class="live-pill trend-pill">TREND</span></div><span id="trends-updated" class="trends-updated">In attesa delle notizie…</span></div>
@@ -92,12 +92,21 @@
         </form>
 
         <section class="live-admin">
-          <div class="redazione-step">03 · VIDEO IN DIRETTA</div><h3>GESTIONE LIVE YOUTUBE</h3>
-          <p>Attiva una diretta speciale nella homepage, subito sotto la testata.</p>
-          <label for="live-url">Link della diretta YouTube</label><input id="live-url" type="url" placeholder="https://www.youtube.com/watch?v=..." autocomplete="url">
-          <label for="live-admin-title">Titolo dello speciale (facoltativo)</label><input id="live-admin-title" maxlength="140" placeholder="Es. Elezioni americane: speciale Breaking">
-          <label for="live-admin-description">Descrizione (facoltativa)</label><textarea id="live-admin-description" rows="3" maxlength="400" placeholder="Una breve presentazione della diretta…"></textarea>
-          <div class="redazione-actions"><button type="button" id="live-save">SALVA E ATTIVA</button><button type="button" id="live-disable">DISATTIVA LIVE</button></div>
+          <div class="redazione-step">03 · REGIA VIDEO</div><h3>GESTIONE MULTILIVE YOUTUBE</h3>
+          <p>Attiva un unico pannello video in homepage. Scegli da una a quattro dirette: su computer saranno affiancate secondo il numero selezionato; su smartphone si disporranno in colonna.</p>
+          <label for="live-screen-count">Numero di schermi</label>
+          <select id="live-screen-count" class="live-screen-count-select">
+            <option value="1">1 schermo · tutta larghezza</option><option value="2">2 schermi · affiancati</option><option value="3">3 schermi · stessa riga</option><option value="4">4 schermi · griglia 2 × 2</option>
+          </select>
+          <div id="live-screen-fields" class="live-screen-fields">
+            <div class="live-screen-field" data-screen="1"><h4>Schermo 1</h4><label for="live-screen-1-url">Link YouTube</label><input id="live-screen-1-url" type="url" placeholder="https://www.youtube.com/watch?v=..." autocomplete="url"><label for="live-screen-1-title">Etichetta (facoltativa)</label><input id="live-screen-1-title" type="text" maxlength="80" placeholder="Es. Conferenza stampa"></div>
+            <div class="live-screen-field" data-screen="2" hidden><h4>Schermo 2</h4><label for="live-screen-2-url">Link YouTube</label><input id="live-screen-2-url" type="url" placeholder="https://www.youtube.com/watch?v=..." autocomplete="url"><label for="live-screen-2-title">Etichetta (facoltativa)</label><input id="live-screen-2-title" type="text" maxlength="80" placeholder="Es. Parlamento"></div>
+            <div class="live-screen-field" data-screen="3" hidden><h4>Schermo 3</h4><label for="live-screen-3-url">Link YouTube</label><input id="live-screen-3-url" type="url" placeholder="https://www.youtube.com/watch?v=..." autocomplete="url"><label for="live-screen-3-title">Etichetta (facoltativa)</label><input id="live-screen-3-title" type="text" maxlength="80" placeholder="Es. Corrispondente"></div>
+            <div class="live-screen-field" data-screen="4" hidden><h4>Schermo 4</h4><label for="live-screen-4-url">Link YouTube</label><input id="live-screen-4-url" type="url" placeholder="https://www.youtube.com/watch?v=..." autocomplete="url"><label for="live-screen-4-title">Etichetta (facoltativa)</label><input id="live-screen-4-title" type="text" maxlength="80" placeholder="Es. Altra fonte"></div>
+          </div>
+          <label for="live-admin-title">Titolo del pannello (facoltativo)</label><input id="live-admin-title" maxlength="140" placeholder="Es. Elezioni americane: segui tutte le dirette">
+          <label for="live-admin-description">Descrizione (facoltativa)</label><textarea id="live-admin-description" rows="3" maxlength="400" placeholder="Una breve presentazione delle dirette…"></textarea>
+          <div class="redazione-actions"><button type="button" id="live-save">PUBBLICA MULTILIVE</button><button type="button" id="live-disable">RITIRA MULTILIVE</button></div>
           <p id="live-admin-message" role="status"></p>
         </section>
 
