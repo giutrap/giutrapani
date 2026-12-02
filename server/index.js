@@ -169,6 +169,10 @@ async function initDatabase() {
   await pool.query("INSERT INTO editorial_highlights (slot,article,pinned_at) SELECT 'featured',article,pinned_at FROM featured_news WHERE id=1 ON CONFLICT (slot) DO NOTHING");
   await pool.query("CREATE TABLE IF NOT EXISTS live_settings (id INTEGER PRIMARY KEY CHECK (id = 1), enabled BOOLEAN NOT NULL DEFAULT FALSE, video_id TEXT NOT NULL DEFAULT '', title TEXT NOT NULL DEFAULT '', description TEXT NOT NULL DEFAULT '', screens JSONB NOT NULL DEFAULT '[]'::jsonb, updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW())");
   await pool.query("ALTER TABLE live_settings ADD COLUMN IF NOT EXISTS screens JSONB NOT NULL DEFAULT '[]'::jsonb");
+  await pool.query("CREATE TABLE IF NOT EXISTS coverage_settings (id INTEGER PRIMARY KEY CHECK (id = 1), enabled BOOLEAN NOT NULL DEFAULT FALSE, title TEXT NOT NULL DEFAULT 'COVERAGE', description TEXT NOT NULL DEFAULT '', after_posts INTEGER NOT NULL DEFAULT 5, screens JSONB NOT NULL DEFAULT '[]'::jsonb, updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW())");
+  await pool.query("ALTER TABLE coverage_settings ADD COLUMN IF NOT EXISTS after_posts INTEGER NOT NULL DEFAULT 5");
+  await pool.query("ALTER TABLE coverage_settings ADD COLUMN IF NOT EXISTS screens JSONB NOT NULL DEFAULT '[]'::jsonb");
+  await pool.query("INSERT INTO coverage_settings (id,enabled,title,description,after_posts,screens) VALUES (1,FALSE,'COVERAGE','',5,'[]'::jsonb) ON CONFLICT (id) DO NOTHING");
   await pool.query("INSERT INTO live_settings (id, enabled, video_id, title, description, screens) VALUES (1, TRUE, 'WUTDiO_fXdE', 'Diretta di prova', 'Primo test del player YouTube di Breaking', jsonb_build_array(jsonb_build_object('videoId','WUTDiO_fXdE','label',''))) ON CONFLICT (id) DO NOTHING");
   await pool.query("UPDATE live_settings SET screens = jsonb_build_array(jsonb_build_object('videoId',video_id,'label','')) WHERE id=1 AND jsonb_array_length(screens)=0 AND video_id <> ''");
   await pool.query("CREATE TABLE IF NOT EXISTS podcast_settings (id INTEGER PRIMARY KEY CHECK (id = 1), enabled BOOLEAN NOT NULL DEFAULT FALSE, episode_id TEXT NOT NULL DEFAULT '', url TEXT NOT NULL DEFAULT '', title TEXT NOT NULL DEFAULT '', description TEXT NOT NULL DEFAULT '', updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW())");
@@ -501,6 +505,15 @@ app.get('/api/live', async (req,res) => {
     res.json({ enabled:live.enabled===true, videoId:live.video_id||'', screens, screenCount:screens.length||1, title:live.title||'', description:live.description||'' });
   } catch { res.status(500).json({ error:'Stato della multilive non disponibile.' }); }
 });
+
+app.get('/api/coverage', async (req,res) => {
+  try {
+    if (!pool) return res.json({enabled:false,title:'COVERAGE',description:'',afterPosts:5,screens:[]});
+    const result=await pool.query('SELECT enabled,title,description,after_posts,screens FROM coverage_settings WHERE id=1');
+    const item=result.rows[0]||{};
+    res.json({enabled:item.enabled===true,title:item.title||'COVERAGE',description:item.description||'',afterPosts:Number(item.after_posts||5),screens:Array.isArray(item.screens)?item.screens:[]});
+  } catch {res.status(500).json({error:'COVERAGE non disponibile.'});}
+});
 app.get('/api/podcast', async (req,res) => {
   try {
     if (!pool) return res.json({ enabled:false, episodeId:'', title:'', description:'' });
@@ -676,6 +689,44 @@ app.put('/api/redazione/live', async (req,res) => {
     const live=result.rows[0]||{},saved=Array.isArray(live.screens)?live.screens:[];
     res.json({enabled:live.enabled===true,videoId:live.video_id||'',screens:saved,screenCount:saved.length||1,title:live.title||'',description:live.description||''});
   } catch(error) {console.error('[MULTILIVE] Salvataggio non riuscito:',error.message);res.status(500).json({error:'Non è stato possibile aggiornare la multilive.'});}
+});
+
+app.get('/api/redazione/coverage', async (req,res) => {
+  try {
+    if (!pool) return res.status(503).json({error:'Archivio non configurato.'});
+    const result=await pool.query('SELECT enabled,title,description,after_posts,screens FROM coverage_settings WHERE id=1');
+    const item=result.rows[0]||{};
+    res.json({enabled:item.enabled===true,title:item.title||'COVERAGE',description:item.description||'',afterPosts:Number(item.after_posts||5),screens:Array.isArray(item.screens)?item.screens:[]});
+  } catch {res.status(500).json({error:'Impostazioni COVERAGE non disponibili.'});}
+});
+app.put('/api/redazione/coverage', async (req,res) => {
+  try {
+    if (!pool) return res.status(503).json({error:'Archivio non configurato.'});
+    const body=req.body||{},enabled=body.enabled===true;
+    const afterPosts=Number(body.afterPosts||5);
+    if(!Number.isInteger(afterPosts)||afterPosts<1||afterPosts>200)return res.status(400).json({error:'La posizione deve essere compresa tra 1 e 200 articoli.'});
+    const incoming=Array.isArray(body.screens)?body.screens:[];
+    if(enabled&&(incoming.length<1||incoming.length>3))return res.status(400).json({error:'COVERAGE deve contenere da 1 a 3 video YouTube.'});
+    const screens=[];
+    if(enabled){
+      for(let i=0;i<incoming.length;i++){
+        const entry=incoming[i]||{},raw=String(entry.url||entry.videoUrl||'').trim();
+        if(!raw)return res.status(400).json({error:'Inserisci il link YouTube del video '+(i+1)+'.'});
+        let parsed;try{parsed=new URL(raw);}catch{return res.status(400).json({error:'Il link del video '+(i+1)+' non è valido.'});}
+        const host=parsed.hostname.toLowerCase().replace(/^www\./,'');
+        if(!['youtube.com','m.youtube.com','youtu.be','youtube-nocookie.com'].includes(host))return res.status(400).json({error:'Il video '+(i+1)+' deve essere un link YouTube.'});
+        const parts=parsed.pathname.split('/').filter(Boolean),embedIndex=parts.findIndex(x=>['embed','live','shorts'].includes(x));
+        const id=host==='youtu.be'?parts[0]:(parsed.searchParams.get('v')||(embedIndex>=0?parts[embedIndex+1]:'')||'');
+        if(!/^[A-Za-z0-9_-]{11}$/.test(id||''))return res.status(400).json({error:'Non riconosco l’ID YouTube del video '+(i+1)+'.'});
+        screens.push({videoId:id,title:String(entry.title||'').trim().slice(0,180),channel:String(entry.channel||'').trim().slice(0,100)});
+      }
+    }
+    const title=String(body.title||'COVERAGE').trim().slice(0,140)||'COVERAGE';
+    const description=String(body.description||'').trim().slice(0,300);
+    const result=await pool.query("INSERT INTO coverage_settings(id,enabled,title,description,after_posts,screens,updated_at) VALUES(1,$1,$2,$3,$4,$5::jsonb,NOW()) ON CONFLICT(id) DO UPDATE SET enabled=EXCLUDED.enabled,title=EXCLUDED.title,description=EXCLUDED.description,after_posts=EXCLUDED.after_posts,screens=EXCLUDED.screens,updated_at=NOW() RETURNING enabled,title,description,after_posts,screens",[enabled,title,description,afterPosts,JSON.stringify(screens)]);
+    const item=result.rows[0];
+    res.json({enabled:item.enabled===true,title:item.title,description:item.description,afterPosts:Number(item.after_posts),screens:Array.isArray(item.screens)?item.screens:[]});
+  } catch(error) {console.error('[COVERAGE] Salvataggio non riuscito:',error.message);res.status(500).json({error:'Non è stato possibile aggiornare COVERAGE.'});}
 });
 app.get('/api/redazione/podcast', async (req,res) => {
   try {
