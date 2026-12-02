@@ -15,7 +15,7 @@ function renderHeaderClock() {
 }
 renderHeaderClock();
 setInterval(renderHeaderClock, 1000);
-const state = { news: [], newsErrors: [], activeCategory: 'TUTTE', activeKeyword: '', trendTopics: [], currentPage: 1, podcast: null, media: null, featured: null, highlights: {} };
+const state = { news: [], newsErrors: [], activeCategory: 'TUTTE', activeKeyword: '', trendTopics: [], currentPage: 1, podcast: null, media: null, coverage: null, featured: null, highlights: {} };
 const trendEl = { list: document.getElementById('trends-list'), updated: document.getElementById('trends-updated') };
 const el = {
   search: document.getElementById('search'),
@@ -374,6 +374,13 @@ function render() {
     ? '<aside class="feed-special-card feed-podcast-card"><a href="' + esc(state.podcast.url) + '" target="_blank" rel="noopener noreferrer"><span class="feed-special-kicker">PODCAST</span><strong>' + esc(state.podcast.title || 'Il Podcast') + '</strong>' + (state.podcast.description ? '<span class="feed-special-description">' + esc(state.podcast.description) + '</span>' : '') + '<span class="feed-special-action">ASCOLTA ORA ↗</span></a></aside>' : '';
   const memeCard = state.media && state.media.enabled && state.media.postUrl
     ? '<aside class="feed-special-card feed-meme-card"><a href="' + esc(state.media.postUrl) + '" target="_blank" rel="noopener noreferrer"><span class="feed-special-kicker">SOCIAL</span><strong>' + esc(state.media.title || 'Il Meme') + '</strong>' + (state.media.caption ? '<span class="feed-special-description">' + esc(state.media.caption) + '</span>' : '') + '<span class="feed-special-action">GUARDA ↗</span></a></aside>' : '';
+  const coverageScreens = state.coverage && Array.isArray(state.coverage.screens) ? state.coverage.screens.slice(0,3) : [];
+  const coverageCard = state.coverage && state.coverage.enabled && coverageScreens.length
+    ? '<aside class="feed-special-card feed-coverage-card"><div class="coverage-heading"><span class="feed-special-kicker">COVERAGE</span><strong>' + esc(state.coverage.title || 'COVERAGE') + '</strong>' + (state.coverage.description ? '<span class="feed-special-description">' + esc(state.coverage.description) + '</span>' : '') + '</div><div class="coverage-video-grid">' + coverageScreens.map((screen,index) => {
+        const videoId = /^[A-Za-z0-9_-]{11}$/.test(String(screen.videoId || '')) ? String(screen.videoId) : '';
+        if (!videoId) return '';
+        return '<article class="coverage-video-card"><button type="button" class="coverage-video-preview" data-coverage-video="' + videoId + '" aria-label="Avvia: ' + esc(screen.title || ('Video ' + (index+1))) + '" style="background-image:linear-gradient(0deg,rgba(8,18,30,.38),rgba(8,18,30,.06)),url(https://i.ytimg.com/vi/' + videoId + '/hqdefault.jpg)"><span class="coverage-play-icon" aria-hidden="true"></span><span class="coverage-live-label">GUARDA</span></button><div class="coverage-video-meta"><strong>' + esc(screen.title || 'Diretta YouTube') + '</strong><span>' + esc(screen.channel || 'YouTube') + '</span></div></article>';
+      }).join('') + '</div></aside>' : '';
   el.articles.innerHTML = visibleRows.map((item, index) => {
     const link = esc(item.link || '#');
     const category = newsCategory(item);
@@ -404,10 +411,26 @@ function render() {
       + featureAction
       + '</article>'
       + (((state.currentPage - 1) * PAGE_SIZE + index + 1) === 5 ? podcastCard : '')
-      + (((state.currentPage - 1) * PAGE_SIZE + index + 1) === 10 ? memeCard : '');
+      + (((state.currentPage - 1) * PAGE_SIZE + index + 1) === 10 ? memeCard : '')
+      + (((state.currentPage - 1) * PAGE_SIZE + index + 1) === Number(state.coverage && state.coverage.afterPosts || 5) ? coverageCard : '');
   }).join('');
 
   el.emptyState.hidden = rows.length > 0;
+  el.articles.querySelectorAll('[data-coverage-video]').forEach(button => button.addEventListener('click', () => {
+    const videoId = button.dataset.coverageVideo || '';
+    if (!/^[A-Za-z0-9_-]{11}$/.test(videoId)) return;
+    const iframe = document.createElement('iframe');
+    iframe.src = 'https://www.youtube-nocookie.com/embed/' + encodeURIComponent(videoId) + '?autoplay=1&rel=0';
+    iframe.title = button.getAttribute('aria-label') || 'Video YouTube';
+    iframe.allow = 'accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share';
+    iframe.referrerPolicy = 'strict-origin-when-cross-origin';
+    iframe.allowFullscreen = true;
+    const wrap = document.createElement('div');
+    wrap.className = 'coverage-video-frame';
+    wrap.appendChild(iframe);
+    button.replaceWith(wrap);
+    sendInsight('live_open');
+  }));
   el.pagination.innerHTML = rows.length > 0
     ? '<div class="pagination-info">Pagina ' + state.currentPage + ' di ' + pageCount + ' · visualizzati ' + ((state.currentPage - 1) * PAGE_SIZE + 1) + '–' + Math.min(state.currentPage * PAGE_SIZE, rows.length) + ' di ' + rows.length + '</div>'
       + '<div class="pagination-controls">'
@@ -528,6 +551,8 @@ el.articles.addEventListener('click', async event => {
 el.refreshBtn.addEventListener('click', () => { sendInsight('manual_refresh'); load(true); });
 load();
 loadLivePublic();
+loadCoveragePublic();
+setInterval(loadCoveragePublic,120000);
 loadPodcastPublic();
 loadMediaPublic();
 setInterval(load, AUTO_REFRESH_MS);
@@ -758,7 +783,7 @@ async function redLogin(user, pass) {
   hideRedazioneLogin();
   openRedPanel(pendingRedazioneItem, true);
   renderRedArchive();
-  await loadLiveAdmin(); await loadPodcastAdmin(); await loadMediaAdmin(); await loadPollAdmin(); await loadInsightsAdmin(); render();
+  await loadLiveAdmin(); await loadCoverageAdmin(); await loadPodcastAdmin(); await loadMediaAdmin(); await loadPollAdmin(); await loadInsightsAdmin(); render();
   return true;
 }
 async function restoreRedazioneSession() {
@@ -776,7 +801,7 @@ async function restoreRedazioneSession() {
     insightAudience = 'redazione';
     renderRedArchive();
     render();
-    await loadLiveAdmin(); await loadPodcastAdmin(); await loadMediaAdmin(); await loadPollAdmin(); await loadInsightsAdmin();
+    await loadLiveAdmin(); await loadCoverageAdmin(); await loadPodcastAdmin(); await loadMediaAdmin(); await loadPollAdmin(); await loadInsightsAdmin();
   } catch (error) {
     console.warn('Ripristino sessione redazione non riuscito:', error);
   }
@@ -873,6 +898,12 @@ const liveEls = {
   description:document.getElementById('live-description'), screenCount:document.getElementById('live-screen-count'),
   screenFields:document.getElementById('live-screen-fields'), adminTitle:document.getElementById('live-admin-title'),
   adminDescription:document.getElementById('live-admin-description'), message:document.getElementById('live-admin-message')
+};
+const coverageEls = {
+  enabled:document.getElementById('coverage-enabled'), afterPosts:document.getElementById('coverage-after-posts'),
+  title:document.getElementById('coverage-admin-title'), description:document.getElementById('coverage-admin-description'),
+  screenCount:document.getElementById('coverage-screen-count'), screenFields:document.getElementById('coverage-screen-fields'),
+  message:document.getElementById('coverage-admin-message')
 };
 const podcastEls = {
   section: document.getElementById('podcast-section'), player: document.getElementById('podcast-player'),
@@ -1030,6 +1061,53 @@ function renderLive(data) {
   });
 }
 async function loadLivePublic(){try{const r=await fetch('/api/live');if(r.ok)renderLive(await r.json());}catch(e){console.warn('Stato MULTILIVE non disponibile',e);}}
+function renderCoverage(data){state.coverage=data||null;render();}
+async function loadCoveragePublic(){try{const r=await fetch('/api/coverage');if(r.ok)renderCoverage(await r.json());}catch(e){console.warn('COVERAGE non disponibile',e);}}
+async function loadCoverageAdmin(){
+  try{
+    const r=await redRequest('/api/redazione/coverage'),data=await r.json().catch(()=>({}));
+    if(!r.ok){coverageEls.message.textContent=data.error||'Impostazioni COVERAGE non disponibili.';return;}
+    coverageEls.enabled.value=String(data.enabled===true);
+    coverageEls.afterPosts.value=String(data.afterPosts||5);
+    coverageEls.title.value=data.title||'COVERAGE';
+    coverageEls.description.value=data.description||'';
+    const screens=Array.isArray(data.screens)?data.screens:[];
+    const count=Math.max(1,Math.min(3,screens.length||1));
+    coverageEls.screenCount.value=String(count);
+    coverageEls.screenFields.querySelectorAll('[data-coverage-screen]').forEach(field=>{
+      const i=Number(field.dataset.coverageScreen)-1,screen=screens[i]||{};
+      field.querySelector('input[type="url"]').value=screen.videoId?youtubeWatchUrl(screen.videoId):'';
+      field.querySelector('input[id$="-title"]').value=screen.title||'';
+      field.querySelector('input[id$="-channel"]').value=screen.channel||'';
+      field.hidden=i>=count;
+    });
+    syncCoverageFields();
+    coverageEls.message.textContent=data.enabled?'COVERAGE pubblicato dopo '+data.afterPosts+' articoli.':'COVERAGE non pubblicato. Le impostazioni possono essere preparate e salvate.';
+  }catch{coverageEls.message.textContent='Impossibile caricare le impostazioni COVERAGE.';}
+}
+function syncCoverageFields(){
+  const count=Math.max(1,Math.min(3,Number(coverageEls.screenCount.value)||1));
+  coverageEls.screenFields.querySelectorAll('[data-coverage-screen]').forEach(field=>{field.hidden=Number(field.dataset.coverageScreen)>count;});
+}
+coverageEls.screenCount.addEventListener('change',syncCoverageFields);
+async function saveCoverage(enabled){
+  const count=Number(coverageEls.screenCount.value),screens=[];
+  for(let i=1;i<=count;i++){
+    const field=coverageEls.screenFields.querySelector('[data-coverage-screen="'+i+'"]');
+    screens.push({url:field.querySelector('input[type="url"]').value.trim(),title:field.querySelector('input[id$="-title"]').value.trim(),channel:field.querySelector('input[id$="-channel"]').value.trim()});
+  }
+  const payload={enabled,afterPosts:Number(coverageEls.afterPosts.value||5),title:coverageEls.title.value.trim(),description:coverageEls.description.value.trim(),screens};
+  coverageEls.message.textContent=enabled?'Pubblicazione di COVERAGE in corso…':'Ritiro di COVERAGE in corso…';
+  try{
+    const r=await redRequest('/api/redazione/coverage',{method:'PUT',body:JSON.stringify(payload)}),data=await r.json().catch(()=>({}));
+    if(!r.ok){coverageEls.message.textContent=data.error||'Operazione non riuscita.';return;}
+    coverageEls.message.textContent=enabled?'COVERAGE pubblicato dopo '+data.afterPosts+' articoli.':'COVERAGE ritirato dalla homepage. Le impostazioni restano disponibili.';
+    renderCoverage(data);
+  }catch{coverageEls.message.textContent='Errore di connessione durante il salvataggio di COVERAGE.';}
+}
+document.getElementById('coverage-save').addEventListener('click',()=>saveCoverage(coverageEls.enabled.value==='true'));
+document.getElementById('coverage-disable').addEventListener('click',()=>{coverageEls.enabled.value='false';saveCoverage(false);});
+
 async function loadLiveAdmin(){
   try{
     const r=await redRequest('/api/redazione/live'),data=await r.json().catch(()=>({}));
