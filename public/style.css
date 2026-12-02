@@ -2317,3 +2317,7 @@ body{font-size:18px;line-height:1.4}
   .coverage-video-meta{padding:10px 12px 12px}
   .coverage-video-meta strong{font-size:18px}
 }
+
+@media(min-width:761px){
+  .top-feature-grid:has(#live-section[hidden]) #trends-section{grid-column:1/-1!important}
+}
