@@ -319,6 +319,7 @@ async function fetchGoogleTrendTopics(force=false) {
   if(!force&&googleTrendsCache.updatedAt&&Date.now()-googleTrendsCache.updatedAt<GOOGLE_TRENDS_TTL_MS)return googleTrendsCache.topics;
   if(googleTrendsCache.promise)return googleTrendsCache.promise;
   googleTrendsCache.promise=(async()=>{
+    if(!cache.articles.length)await refreshFeeds();
     const feed=await new Parser({timeout:7500,headers:RSS_HEADERS}).parseURL('https://news.google.com/rss?hl=it&gl=IT&ceid=IT:it');
     const googleItems=(feed.items||[]).filter(item=>item.title).slice(0,60);
     const localItems=cache.articles.filter(item=>{const age=Date.now()-Date.parse(item.pubDate||'');return Number.isFinite(age)&&age>=0&&age<=24*60*60*1000;});
