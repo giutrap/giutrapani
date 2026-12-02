@@ -297,6 +297,55 @@ async function fetchAllFeeds() {
   console.log('[RSS collection] fonti:', FEEDS.length, 'articoli:', articles.length, 'errori:', errors.length, 'cache X:', xPostCache.items.length);
   return { articles, errors };
 }
+const GOOGLE_TRENDS_TTL_MS = 10 * 60 * 1000;
+const googleTrendsCache = { updatedAt:0, topics:[], promise:null };
+const GOOGLE_TREND_STOPWORDS = new Set('oggi ieri domani adesso ancora anche altro altri altra altre dopo prima secondo mentre quando come dove perché quindi dunque sulla sulle sullo nella nelle nello dagli delle della dello degli dei del dal dalla all alla alle allo agli nel nei con per tra fra senza contro sono era essere avere hanno ha più meno tutto tutta tutti tutte questo questa questi queste quello quella quelli quelle loro suo sua suoi sue governo paese mondo italia italiano italiana italiani italiane europa europeo europea europei americani americana presidente premier ministro ministri una uno un il lo la i gli le e o ma se che di a da in su non si è ed al ai nuovo nuova nuovi nuove torna news notizie notizia aggiornamento aggiornamenti diretta live stati uniti morto morta morti morte video'.split(/\s+/));
+function normalizeTrendText(value) {
+  return String(value||'').toLocaleLowerCase('it').normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/[^a-z0-9 ]/g,' ').replace(/\s+/g,' ').trim();
+}
+function googleTrendPhrases(title) {
+  const words=normalizeTrendText(title).split(' ').filter(Boolean),phrases=new Set();
+  for(let i=0;i<words.length;i++)for(const size of [2,3]){
+    const part=words.slice(i,i+size);
+    if(part.length===size&&part.every(word=>word.length>=4&&!GOOGLE_TREND_STOPWORDS.has(word)&&!/^\d+$/.test(word)))phrases.add(part.join(' '));
+  }
+  return phrases;
+}
+function phraseInArticle(item,phrase) {
+  const haystack=' '+normalizeTrendText((item.title||'')+' '+(item.summary||''))+' ';
+  return haystack.includes(' '+phrase+' ');
+}
+async function fetchGoogleTrendTopics(force=false) {
+  if(!force&&googleTrendsCache.updatedAt&&Date.now()-googleTrendsCache.updatedAt<GOOGLE_TRENDS_TTL_MS)return googleTrendsCache.topics;
+  if(googleTrendsCache.promise)return googleTrendsCache.promise;
+  googleTrendsCache.promise=(async()=>{
+    const feed=await new Parser({timeout:7500,headers:RSS_HEADERS}).parseURL('https://news.google.com/rss?hl=it&gl=IT&ceid=IT:it');
+    const googleItems=(feed.items||[]).filter(item=>item.title).slice(0,60);
+    const localItems=cache.articles.filter(item=>{const age=Date.now()-Date.parse(item.pubDate||'');return Number.isFinite(age)&&age>=0&&age<=24*60*60*1000;});
+    const candidates=new Map();
+    for(const item of googleItems)for(const phrase of googleTrendPhrases(item.title)){if(!candidates.has(phrase))candidates.set(phrase,[]);candidates.get(phrase).push(item);}
+    const ranked=[];
+    for(const [phrase,googleMatches] of candidates){
+      const uniqueGoogle=[...new Map(googleMatches.map(item=>[item.link||item.title,item])).values()];
+      const matches=localItems.filter(item=>phraseInArticle(item,phrase));
+      const uniqueMatches=[...new Map(matches.map(item=>[item.link||item.title,item])).values()];
+      const sources=new Set(uniqueMatches.map(item=>item.source).filter(Boolean)).size;
+      if(uniqueMatches.length<2||sources<2)continue;
+      const recent=uniqueMatches.filter(item=>Date.now()-Date.parse(item.pubDate||'')<=6*60*60*1000).length;
+      ranked.push({key:phrase,label:phrase.split(' ').map(word=>word.charAt(0).toLocaleUpperCase('it')+word.slice(1)).join(' '),matches:uniqueMatches,sources,googleTopRecords:uniqueGoogle.length,score:uniqueGoogle.length*4+uniqueMatches.length+sources*2+recent,links:uniqueMatches.map(item=>item.link).filter(Boolean)});
+    }
+    ranked.sort((a,b)=>b.score-a.score||b.sources-a.sources||b.matches.length-a.matches.length);
+    const selected=[];
+    for(const topic of ranked){const overlap=selected.some(existing=>{const shared=topic.links.filter(link=>existing.links.includes(link)).length;return shared/Math.max(1,Math.min(topic.links.length,existing.links.length))>.7;});if(!overlap)selected.push(topic);if(selected.length===4)break;}
+    const measured=await mapWithConcurrency(selected,2,async topic=>{
+      const url=new URL('https://news.google.com/rss/search');url.searchParams.set('q','"'+topic.key+'" when:1d');url.searchParams.set('hl','it');url.searchParams.set('gl','IT');url.searchParams.set('ceid','IT:it');
+      try{const result=await new Parser({timeout:6500,headers:RSS_HEADERS}).parseURL(url.toString());return {...topic,googleRecords:(result.items||[]).length};}catch{return {...topic,googleRecords:topic.googleTopRecords};}
+    });
+    googleTrendsCache.topics=measured.map(result=>result.status==='fulfilled'?result.value:null).filter(Boolean);googleTrendsCache.updatedAt=Date.now();return googleTrendsCache.topics;
+  })();
+  try{return await googleTrendsCache.promise;}catch(error){console.warn('[Google Trends] Feed non disponibile:',error.message);return googleTrendsCache.topics;}finally{googleTrendsCache.promise=null;}
+}
+
 const DIAGNOSTICS_CACHE_MS = 10 * 60 * 1000;
 let diagnosticsCache = { checkedAt: 0, results: [] };
 let diagnosticsPromise = null;
@@ -501,8 +550,9 @@ app.get('/api/live', async (req,res) => {
     if (!pool) return res.json({ enabled:false, videoId:'', screens:[], screenCount:1, title:'', description:'' });
     const result = await pool.query('SELECT enabled,video_id,title,description,screens FROM live_settings WHERE id=1');
     const live = result.rows[0] || {};
-    const screens = Array.isArray(live.screens) && live.screens.length ? live.screens : (live.video_id ? [{videoId:live.video_id,label:''}] : []);
-    res.json({ enabled:live.enabled===true, videoId:live.video_id||'', screens, screenCount:screens.length||1, title:live.title||'', description:live.description||'' });
+    const allScreens = Array.isArray(live.screens) && live.screens.length ? live.screens : (live.video_id ? [{videoId:live.video_id,label:''}] : []);
+    const screens = allScreens.slice(0,1);
+    res.json({ enabled:live.enabled===true, videoId:live.video_id||'', screens, screenCount:1, title:live.title||'', description:live.description||'' });
   } catch { res.status(500).json({ error:'Stato della multilive non disponibile.' }); }
 });
 
@@ -529,6 +579,12 @@ app.get('/api/media', async (req,res) => {
     const item = result.rows[0] || {};
     res.json({ enabled:item.enabled === true, postId:item.post_id || '', postUrl:item.url || '', title:item.title || '', caption:item.caption || '' });
   } catch { res.status(500).json({ error:'Contenuto media non disponibile.' }); }
+});
+app.get('/api/trends', async (req,res) => {
+  try {
+    const topics=await fetchGoogleTrendTopics(req.query.force==='1');
+    res.json({source:'Google News Italia',checkedAt:googleTrendsCache.updatedAt?new Date(googleTrendsCache.updatedAt).toISOString():null,topics:topics.map(topic=>({label:topic.label,googleRecords:topic.googleRecords,matches:topic.matches,sources:topic.sources,links:topic.links}))});
+  } catch {res.status(502).json({error:'Trend Google News temporaneamente non disponibili.'});}
 });
 app.get('/api/sources', (req,res) => res.json({ sources: [...new Set(FEEDS.map(f=>f.name))].sort(), categories: [...new Set(FEEDS.map(f=>f.category))].sort() }));
 app.get('/api/diagnostics/feeds', async (req,res) => {
@@ -656,8 +712,9 @@ app.get('/api/redazione/live', async (req,res) => {
   try {
     if (!pool) return res.status(503).json({error:'Archivio non configurato.'});
     const result=await pool.query('SELECT enabled,video_id,title,description,screens FROM live_settings WHERE id=1'),live=result.rows[0]||{};
-    const screens=Array.isArray(live.screens)&&live.screens.length?live.screens:(live.video_id?[{videoId:live.video_id,label:''}]:[]);
-    res.json({enabled:live.enabled===true,videoId:live.video_id||'',screens,screenCount:screens.length||1,title:live.title||'',description:live.description||''});
+    const allScreens=Array.isArray(live.screens)&&live.screens.length?live.screens:(live.video_id?[{videoId:live.video_id,label:''}]:[]);
+    const screens=allScreens.slice(0,1);
+    res.json({enabled:live.enabled===true,videoId:live.video_id||'',screens,screenCount:1,title:live.title||'',description:live.description||''});
   } catch {res.status(500).json({error:'Impostazioni MULTILIVE non disponibili.'});}
 });
 app.put('/api/redazione/live', async (req,res) => {
@@ -667,7 +724,7 @@ app.put('/api/redazione/live', async (req,res) => {
     let screensJson=null,screens=[],videoId='';
     if(enabled){
       const count=Number(body.screenCount||(Array.isArray(body.screens)?body.screens.length:1));
-      if(!Number.isInteger(count)||count<1||count>4)return res.status(400).json({error:'Puoi pubblicare da 1 a 4 schermi.'});
+      if(count!==1)return res.status(400).json({error:'LIVE prevede una sola diretta. Usa COVERAGE per più video.'});
       const incoming=Array.isArray(body.screens)?body.screens:[{url:body.url||'',label:''}];
       for(let i=0;i<count;i++){
         const entry=incoming[i]||{},raw=String(entry.url||entry.videoUrl||'').trim();
@@ -688,7 +745,7 @@ app.put('/api/redazione/live', async (req,res) => {
       [enabled,videoId,title,description,screensJson]);
     const live=result.rows[0]||{},saved=Array.isArray(live.screens)?live.screens:[];
     res.json({enabled:live.enabled===true,videoId:live.video_id||'',screens:saved,screenCount:saved.length||1,title:live.title||'',description:live.description||''});
-  } catch(error) {console.error('[MULTILIVE] Salvataggio non riuscito:',error.message);res.status(500).json({error:'Non è stato possibile aggiornare la multilive.'});}
+  } catch(error) {console.error('[LIVE] Salvataggio non riuscito:',error.message);res.status(500).json({error:'Non è stato possibile aggiornare la LIVE.'});}
 });
 
 app.get('/api/redazione/coverage', async (req,res) => {
