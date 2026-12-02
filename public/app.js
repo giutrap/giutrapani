@@ -551,7 +551,9 @@ el.refreshBtn.addEventListener('click', () => { sendInsight('manual_refresh'); l
 load();
 loadLivePublic();
 loadCoveragePublic();
+loadGoogleTrends();
 setInterval(loadCoveragePublic,120000);
+setInterval(loadGoogleTrends,10 * 60 * 1000);
 loadPodcastPublic();
 loadMediaPublic();
 setInterval(load, AUTO_REFRESH_MS);
