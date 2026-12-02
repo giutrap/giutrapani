@@ -110,6 +110,27 @@
           <p id="live-admin-message" role="status"></p>
         </section>
 
+
+        <section class="coverage-admin">
+          <div class="redazione-step">04 · EVENTI STRAORDINARI</div><h3>GESTIONE COVERAGE YOUTUBE</h3>
+          <p>Attiva questo riquadro soltanto per le notizie di particolare rilievo. Puoi inserire fino a tre dirette o video YouTube; COVERAGE comparirà nel flusso dopo il numero di articoli scelto.</p>
+          <label for="coverage-enabled">Pubblicazione</label>
+          <select id="coverage-enabled" class="live-screen-count-select"><option value="false">Non pubblicato</option><option value="true">Pubblica COVERAGE</option></select>
+          <label for="coverage-after-posts">Inserisci dopo quanti articoli</label>
+          <input id="coverage-after-posts" type="number" min="1" max="200" value="5">
+          <label for="coverage-admin-title">Titolo del riquadro</label><input id="coverage-admin-title" maxlength="140" value="COVERAGE">
+          <label for="coverage-admin-description">Sottotitolo (facoltativo)</label><input id="coverage-admin-description" maxlength="300" placeholder="Es. La crisi in diretta: tre punti di osservazione">
+          <label for="coverage-screen-count">Numero di video</label>
+          <select id="coverage-screen-count" class="live-screen-count-select"><option value="1">1 video</option><option value="2">2 video</option><option value="3">3 video</option></select>
+          <div id="coverage-screen-fields" class="live-screen-fields">
+            <div class="live-screen-field" data-coverage-screen="1"><h4>Video 1</h4><label for="coverage-screen-1-url">Link YouTube</label><input id="coverage-screen-1-url" type="url" placeholder="https://www.youtube.com/watch?v=..."><label for="coverage-screen-1-title">Titolo del video</label><input id="coverage-screen-1-title" maxlength="180" placeholder="Titolo della diretta"><label for="coverage-screen-1-channel">Canale / fonte</label><input id="coverage-screen-1-channel" maxlength="100" placeholder="Es. Sky News"></div>
+            <div class="live-screen-field" data-coverage-screen="2" hidden><h4>Video 2</h4><label for="coverage-screen-2-url">Link YouTube</label><input id="coverage-screen-2-url" type="url" placeholder="https://www.youtube.com/watch?v=..."><label for="coverage-screen-2-title">Titolo del video</label><input id="coverage-screen-2-title" maxlength="180" placeholder="Titolo della diretta"><label for="coverage-screen-2-channel">Canale / fonte</label><input id="coverage-screen-2-channel" maxlength="100" placeholder="Nome del canale"></div>
+            <div class="live-screen-field" data-coverage-screen="3" hidden><h4>Video 3</h4><label for="coverage-screen-3-url">Link YouTube</label><input id="coverage-screen-3-url" type="url" placeholder="https://www.youtube.com/watch?v=..."><label for="coverage-screen-3-title">Titolo del video</label><input id="coverage-screen-3-title" maxlength="180" placeholder="Titolo della diretta"><label for="coverage-screen-3-channel">Canale / fonte</label><input id="coverage-screen-3-channel" maxlength="100" placeholder="Nome del canale"></div>
+          </div>
+          <div class="redazione-actions"><button type="button" id="coverage-save">PUBBLICA / AGGIORNA COVERAGE</button><button type="button" id="coverage-disable">RITIRA COVERAGE</button></div>
+          <p id="coverage-admin-message" role="status"></p>
+        </section>
+
         <section class="media-admin">
           <div class="redazione-step">03 · CONTENUTI SOCIAL</div><h3>GESTIONE SCHEDA SOCIAL</h3>
           <p>Pubblica una scheda editoriale che rimanda a un post, video, meme o immagine social. La scheda apparirà accanto al Podcast.</p>
