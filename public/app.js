@@ -249,7 +249,11 @@ function buildTrends(items) {
 }
 function renderTrends() {
   if (!trendEl.list) return;
-  const trends = state.googleTrendTopics.length ? state.googleTrendTopics : buildTrends(state.news.filter(item => !isFutureDated(item)));
+  const localTrends = buildTrends(state.news.filter(item => !isFutureDated(item)));
+  const googleLabels = new Set(state.googleTrendTopics.map(topic => String(topic.label||'').toLocaleLowerCase('it')));
+  const trends = state.googleTrendTopics.length
+    ? [...state.googleTrendTopics, ...localTrends.filter(topic => !googleLabels.has(String(topic.label||'').toLocaleLowerCase('it')))].slice(0,4)
+    : localTrends.slice(0,4);
   state.trendTopics = trends;
   trendEl.updated.textContent = state.googleTrendTopics.length ? 'Google News · confronto con le fonti BreakingNEWS' : 'Confronto locale in attesa di Google News';
   if (!trends.length) {
