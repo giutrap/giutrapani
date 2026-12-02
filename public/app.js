@@ -1,4 +1,4 @@
-const AUTO_REFRESH_MS = 5 * 60 * 1000;
+const AUTO_REFRESH_MS = 60 * 1000;
 let refreshFollowupTimer = null;
 const PAGE_SIZE = 50;
 const headerDateEl = document.getElementById('header-date');
@@ -110,6 +110,8 @@ function newsCategory(item) {
   // Le testate e i feed esclusivamente sportivi hanno una categoria editoriale certa.
   if (/sport/i.test(String(item.category || '')) || /gazzetta dello sport|corriere dello sport|tuttosport|sky sport|ansa - sport|repubblica - sport/i.test(String(item.source || ''))) return 'SPORT';
   const text = (String(item.title || '') + ' ' + String(item.summary || '')).toLocaleLowerCase('it');
+  // Eventi finanziari e protagonisti dei mercati non devono finire in CRONACA solo perché il titolo usa "morto".
+  if (/\\b(warren buffett|buffett|berkshire hathaway|oracolo di omaha|investitore|wall street|mercati finanziari)\\b/.test(text)) return 'FINANZA';
   const rules = [
     ['GEOPOLITICA', /\b(guerra|attacco|missil|truppe|esercito|kiev|ucrain|russia|mosca|putin|israel|gaza|iran|medio oriente|nato|cremlino|trump|dazi|diplomaz|vertice internazionale|sanzion|allarme bomba|bomba nei cieli|ordigno)\b/],
     ['POLITICA', /\b(governo|parlamento|premier|ministro|ministra|meloni|salvini|schlein|opposizione|maggioranza|partito|elezioni|voto|decreto|riforma|senato|camera|quirinale|sindaco|regione)\b/],
@@ -263,56 +265,79 @@ function renderTrends() {
   }).join('');
 }
 
-// Punteggio editoriale automatico: riconosce la convergenza di fonti indipendenti
-// su protagonisti e vicende, senza alterare le priorità manuali della Redazione.
-const HARD_NEWS_STOPWORDS = new Set((`
-  vertice incontro incontri incontra incontrano visita oggi ieri domani
+// Riconoscimento automatico delle ultim'ora: promuove soltanto notizie recenti
+// corroborate da almeno due editori realmente distinti. Le altre restano cronologiche.
+const BREAKING_STOPWORDS = new Set((`
+  ultimora breaking flash news notizia notizie oggi ieri domani adesso
   dopo prima durante sulla sulle nella nelle dello della delle degli
-  questo questa quello quella anche come dove quando perché mentre
+  questo questa quello quella anche come dove quando perche mentre
   ancora nuovo nuova nuovi nuove governo presidente premier ministro
-  ministri paese paesi mondo italia europa internazionale ultime notizie
-  diretta aggiornamento aggiornamenti live news cosa tutte tutti
-  degli delle della dello alle dalla nella nelle con per tra fra
-  sono era essere avere hanno ha più meno tutto tutta
+  ministri paese paesi mondo italia europa internazionale ultime
+  diretta aggiornamento aggiornamenti live cosa tutte tutti degli alle
+  dalla con per tra fra sono era essere avere hanno ha piu meno tutto
+  tutta contro operazione esercito uomo uomini donna donne arresti
+  morto morta morti morte ucciso uccisa uccisi uccise
 `).trim().split(/\\s+/));
-const HARD_NEWS_ACTORS = new Set([
-  'trump','putin','xi','zelensky','netanyahu','meloni','macron','merz',
-  'erdogan','starmer','modi',' von der leyen','scholz','biden','harris',
-  'cremlino','nato','onu','iran','ucraina','israele','gaza','taiwan'
-].map(value=>value.trim()));
-function hardNewsPriority(item, corpus, sourceCounts) {
-  const category = newsCategory(item);
-  if (category === 'SPORT' || item.isEditorial || item.source === '@giutrapani · X') return 0;
-  const categoryWeight = ({GEOPOLITICA:2.4,ISTITUZIONI:2.1,POLITICA:2,ECONOMIA:1.8,FINANZA:1.6,CRONACA:1.5,SALUTE:1.3,AMBIENTE:1.2,TECNOLOGIA:1.1})[category] || 0.65;
-  const tokens = [...new Set(trendTokens(item.title || '').filter(token => token.length >= 3 && !HARD_NEWS_STOPWORDS.has(token)))];
-  let convergence = 0, actorBoost = 0;
-  for (const token of tokens) {
-    const sources = sourceCounts.get(token) || 0;
-    if (sources >= 2) convergence += Math.min(3, sources - 1) * (HARD_NEWS_ACTORS.has(token) ? 1.8 : 0.75);
-    if (HARD_NEWS_ACTORS.has(token)) actorBoost += 1.2;
-  }
-  const age = Date.now() - Date.parse(item.pubDate || '');
-  const freshness = Number.isFinite(age) && age >= 0 ? Math.max(0, 1 - age / (12 * 60 * 60 * 1000)) : 0;
-  return categoryWeight + Math.min(8, convergence) + Math.min(4, actorBoost) + freshness * 1.5;
+const BREAKING_CATEGORIES = new Set([
+  'GEOPOLITICA','POLITICA','ECONOMIA','FINANZA','CRONACA','SALUTE',
+  'ISTITUZIONI','TECNOLOGIA','AMBIENTE','MONDO','EUROPA','SCIENZA'
+]);
+function breakingTokens(item) {
+  return new Set(trendTokens(item.title || '').filter(token =>
+    token.length >= 3 && !BREAKING_STOPWORDS.has(token) && !/^\\d+$/.test(token)
+  ));
+}
+function breakingSourceIdentity(item) {
+  const source = String(item.source || '').toLocaleLowerCase('it');
+  const known = [
+    ['ansa','ansa'],['agi','agi'],['adnkronos','adnkronos'],['rai news','rai news'],
+    ['corriere','corriere'],['repubblica','repubblica'],['avvenire','avvenire'],
+    ['sky tg24','sky tg24'],['il fatto quotidiano','il fatto quotidiano'],
+    ['il sole 24 ore','il sole 24 ore'],['il foglio','il foglio'],['bbc','bbc'],
+    ['associated press','associated press'],['the guardian','the guardian']
+  ];
+  for (const [needle,key] of known) if (source.includes(needle)) return key;
+  try {
+    const host = new URL(item.link || '').hostname.toLowerCase().replace(/^www\\./,'');
+    if (host && host !== 'news.google.com') return host;
+  } catch {}
+  return source.replace(/\\s+-\\s+via google news/g,'').replace(/\\s+/g,' ').trim() || 'fonte-sconosciuta';
 }
 function rankFrontPageHardNews(items) {
-  const corpus = items.filter(item => !item.isEditorial && newsCategory(item) !== 'SPORT');
-  const tokenSources = new Map();
-  for (const item of corpus) {
-    const source = item.source || item.link || item.title;
-    for (const token of new Set(trendTokens(item.title || '').filter(word => word.length >= 3 && !HARD_NEWS_STOPWORDS.has(word)))) {
-      if (!tokenSources.has(token)) tokenSources.set(token, new Set());
-      tokenSources.get(token).add(source);
+  const chronological = [...items].sort((a,b) => Date.parse(b.pubDate || 0) - Date.parse(a.pubDate || 0));
+  for (const item of chronological) item.autoBreaking = false;
+  const now = Date.now();
+  const candidates = chronological.filter(item => {
+    const age = now - Date.parse(item.pubDate || '');
+    return !item.isEditorial && BREAKING_CATEGORIES.has(newsCategory(item)) &&
+      Number.isFinite(age) && age >= -5 * 60 * 1000 && age <= 120 * 60 * 1000;
+  });
+  const tokenMap = candidates.map(item => ({ item, tokens:breakingTokens(item), source:breakingSourceIdentity(item) }));
+  const promoted = [];
+  for (const entry of tokenMap) {
+    const corroborating = new Set();
+    let strongestOverlap = 0;
+    for (const other of tokenMap) {
+      if (other.item === entry.item || other.source === entry.source) continue;
+      const overlap = [...entry.tokens].filter(token => other.tokens.has(token)).length;
+      const denominator = Math.max(1, Math.min(entry.tokens.size, other.tokens.size));
+      if (overlap >= 2 && overlap / denominator >= 0.28) {
+        corroborating.add(other.source);
+        strongestOverlap = Math.max(strongestOverlap, overlap);
+      }
     }
+    const sourceCount = corroborating.size + 1;
+    const age = Math.max(0, now - Date.parse(entry.item.pubDate || ''));
+    const freshness = Math.max(0, 1 - age / (120 * 60 * 1000));
+    const explicit = /\\b(ultim['’ ]ora|breaking|flash news|notizia urgente)\\b/i.test(String(entry.item.title || ''));
+    const score = sourceCount * 2 + freshness * 1.5 + Math.min(2, strongestOverlap * 0.25) + (explicit ? 3 : 0);
+    if (sourceCount >= 2 && score >= 5.2) promoted.push({item:entry.item,score,sourceCount});
   }
-  const sourceCounts = new Map([...tokenSources].map(([token,sources]) => [token,sources.size]));
-  const chronological = [...items].sort((a,b) => new Date(b.pubDate || 0) - new Date(a.pubDate || 0));
-  const recentWindow = chronological.slice(0, 30);
-  const ranked = recentWindow.map((item,index) => ({item,index,score:hardNewsPriority(item,corpus,sourceCounts)}))
-    .sort((a,b) => b.score-a.score || a.index-b.index);
-  const promoted = ranked.slice(0,20).filter(entry => entry.score >= 2.8).map(entry => entry.item);
-  const promotedLinks = new Set(promoted.map(item => item.link));
-  return [...promoted, ...chronological.filter(item => !promotedLinks.has(item.link))];
+  promoted.sort((a,b) => b.score-a.score || Date.parse(b.item.pubDate || 0)-Date.parse(a.item.pubDate || 0));
+  const selected = promoted.slice(0,5).map(entry => entry.item);
+  selected.forEach(item => { item.autoBreaking = true; });
+  const selectedLinks = new Set(selected.map(item => item.link));
+  return [...selected, ...chronological.filter(item => !selectedLinks.has(item.link))];
 }
 
 function render() {
@@ -332,30 +357,9 @@ function render() {
     eligible.filter(item => !highlightedLinks.has(item.link))
   );
 
-  // Le prime 20 posizioni valorizzano la convergenza su hard news e grandi
-  // protagonisti; dopo questo blocco il flusso torna integralmente cronologico.
-  // Tetto sport: 2 nei primi 20 articoli, 5 nei primi 50.
-  const frontPageRows = [], deferredRows = [];
-  let sportInFront = 0;
-  for (const item of chronologicalRows) {
-    const isSport = newsCategory(item) === 'SPORT';
-    const limit = frontPageRows.length < 20 ? 2 : 5;
-    if (isSport && sportInFront >= limit) {
-      deferredRows.push(item);
-      continue;
-    }
-    if (frontPageRows.length < PAGE_SIZE) {
-      frontPageRows.push(item);
-      if (isSport) sportInFront++;
-    } else {
-      deferredRows.push(item);
-    }
-  }
-  const orderedRows = [
-    ...highlightedItems,
-    ...frontPageRows,
-    ...deferredRows
-  ];
+  // Dopo le priorità manuali e le ultim'ora corroborate, tutte le notizie
+  // seguono la cronologia: nessuna categoria viene spostata in coda.
+  const orderedRows = [...highlightedItems, ...chronologicalRows];
   const rows = orderedRows
     .filter(item => state.activeCategory === 'TUTTE' || newsCategory(item) === state.activeCategory)
     .filter(item => !state.activeKeyword || (state.trendTopics.find(topic => topic.label === state.activeKeyword)?.links || []).includes(item.link))
@@ -380,7 +384,8 @@ function render() {
     ];
     const activeHighlight = highlightTypes.find(type => state.highlights[type.slot]?.link === item.link);
     const featureLabel = activeHighlight
-      ? '<span class="featured-news-label ' + activeHighlight.className + '">' + activeHighlight.label + '</span>' : '';
+      ? '<span class="featured-news-label ' + activeHighlight.className + '">' + activeHighlight.label + '</span>'
+      : item.autoBreaking ? '<span class="featured-news-label highlight-urgent">ULTIM’ORA · RISCONTRATA SU PIÙ FONTI</span>' : '';
     const featureAction = redazione.auth && !item.isEditorial
       ? '<div class="news-highlight-actions">' + highlightTypes.map(type => {
           const active = state.highlights[type.slot]?.link === item.link;
