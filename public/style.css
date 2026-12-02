@@ -2321,3 +2321,12 @@ body{font-size:18px;line-height:1.4}
 @media(min-width:761px){
   .top-feature-grid:has(#live-section[hidden]) #trends-section{grid-column:1/-1!important}
 }
+
+/* TREND minimal: keyword + record counts, no redundant editorial labels */
+#trends-section .keyword-card{min-height:82px!important;padding:13px 15px!important;display:flex!important;align-items:center!important;gap:13px!important;border-radius:9px!important;background:#fff!important;box-shadow:none!important}
+#trends-section .keyword-content{gap:5px!important}
+#trends-section .keyword-kicker,#trends-section .keyword-description,#trends-section .keyword-arrow{display:none!important}
+#trends-section .keyword-tag{font-size:clamp(17px,1.35vw,22px)!important;line-height:1.05!important}
+#trends-section .keyword-count{font-size:11px!important;letter-spacing:.1px!important;color:#6b7783!important;margin:0!important;padding:0!important}
+#trends-section .keyword-card-lead{border-top:1px solid #dfe5eb!important;border-left:3px solid #bd2932!important;padding-top:13px!important}
+@media(max-width:760px){#trends-section .keyword-card{min-height:0!important;padding:11px 12px!important}#trends-section .keyword-tag{font-size:18px!important}}
