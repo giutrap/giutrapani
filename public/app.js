@@ -15,7 +15,7 @@ function renderHeaderClock() {
 }
 renderHeaderClock();
 setInterval(renderHeaderClock, 1000);
-const state = { news: [], newsErrors: [], activeCategory: 'TUTTE', activeKeyword: '', trendTopics: [], currentPage: 1, podcast: null, media: null, coverage: null, featured: null, highlights: {} };
+const state = { news: [], newsErrors: [], activeCategory: 'TUTTE', activeKeyword: '', trendTopics: [], googleTrendTopics: [], currentPage: 1, podcast: null, media: null, coverage: null, featured: null, highlights: {} };
 const trendEl = { list: document.getElementById('trends-list'), updated: document.getElementById('trends-updated') };
 const el = {
   search: document.getElementById('search'),
@@ -249,19 +249,18 @@ function buildTrends(items) {
 }
 function renderTrends() {
   if (!trendEl.list) return;
-  const trends = buildTrends(state.news.filter(item => !isFutureDated(item)));
+  const trends = state.googleTrendTopics.length ? state.googleTrendTopics : buildTrends(state.news.filter(item => !isFutureDated(item)));
   state.trendTopics = trends;
-  trendEl.updated.textContent = 'Temi rilevati automaticamente nelle ultime 12 ore';
+  trendEl.updated.textContent = state.googleTrendTopics.length ? 'Google News · confronto con le fonti BreakingNEWS' : 'Confronto locale in attesa di Google News';
   if (!trends.length) {
-    trendEl.list.innerHTML = '<p class="trends-empty">I temi emergeranno quando almeno tre notizie e due fonti indipendenti convergeranno sullo stesso argomento.</p>';
+    trendEl.list.innerHTML = '<p class="trends-empty">I quattro temi saranno mostrati quando Google News e le fonti BreakingNEWS avranno dati confrontabili.</p>';
     return;
   }
-  trendEl.list.innerHTML = trends.map((topic,index) => {
+  trendEl.list.innerHTML = trends.slice(0,4).map((topic,index) => {
     const active = state.activeKeyword === topic.label;
-    const growth = topic.growth > 0;
-    const summary = topic.matches.slice().sort((a,b)=>new Date(b.pubDate||0)-new Date(a.pubDate||0))[0]?.title || '';
-    const description = summary.length > 118 ? summary.slice(0,115).trimEnd()+'…' : summary;
-    return '<button type="button" class="keyword-card'+(index===0?' keyword-card-lead':'')+(active?' is-active':'')+'" data-keyword="'+esc(topic.label)+'" aria-pressed="'+active+'"><span class="keyword-number">0'+(index+1)+'</span><span class="keyword-content"><span class="keyword-kicker">'+(index===0?'TEMA PRINCIPALE':'TEMA EMERGENTE')+(growth?' · IN CRESCITA':'')+'</span><strong class="keyword-tag">'+esc(topic.label)+'</strong><span class="keyword-description">'+esc(description)+'</span><span class="keyword-count">'+topic.matches.length+' notizie · '+topic.sources+' fonti indipendenti</span></span><span class="keyword-arrow" aria-hidden="true">↗</span></button>';
+    const localRecords = Array.isArray(topic.matches) ? topic.matches.length : Number(topic.localRecords || 0);
+    const countLabel = topic.googleRecords != null ? 'Google News ' + Number(topic.googleRecords) + ' · ' + localRecords + ' record · ' + Number(topic.sources || 0) + ' fonti' : localRecords + ' record · ' + Number(topic.sources || 0) + ' fonti';
+    return '<button type="button" class="keyword-card'+(index===0?' keyword-card-lead':'')+(active?' is-active':'')+'" data-keyword="'+esc(topic.label)+'" aria-pressed="'+active+'"><span class="keyword-number">0'+(index+1)+'</span><span class="keyword-content"><strong class="keyword-tag">'+esc(topic.label)+'</strong><span class="keyword-count">'+countLabel+'</span></span></button>';
   }).join('');
 }
 
@@ -1031,13 +1030,8 @@ document.getElementById('media-disable').addEventListener('click', async () => {
 });
 
 function youtubeWatchUrl(videoId) { return 'https://www.youtube.com/watch?v=' + encodeURIComponent(videoId); }
-function syncLiveScreenFields() {
-  const count=Math.max(1,Math.min(4,Number(liveEls.screenCount.value)||1));
-  liveEls.screenFields.querySelectorAll('.live-screen-field').forEach(field=>{field.hidden=Number(field.dataset.screen)>count;});
-}
-liveEls.screenCount.addEventListener('change',syncLiveScreenFields);
 function renderLive(data) {
-  const screens=Array.isArray(data&&data.screens)&&data.screens.length?data.screens.filter(x=>x&&x.videoId):(data&&data.videoId?[{videoId:data.videoId,label:''}]:[]);
+  const screens=(Array.isArray(data&&data.screens)&&data.screens.length?data.screens.filter(x=>x&&x.videoId):(data&&data.videoId?[{videoId:data.videoId,label:''}]:[])).slice(0,1);
   const enabled=Boolean(data&&data.enabled&&screens.length);
   liveEls.section.hidden=!enabled;liveEls.grid.replaceChildren();
   if(!enabled)return;
@@ -1060,9 +1054,13 @@ function renderLive(data) {
     wrap.append(button,iframe);card.appendChild(wrap);liveEls.grid.appendChild(card);
   });
 }
-async function loadLivePublic(){try{const r=await fetch('/api/live');if(r.ok)renderLive(await r.json());}catch(e){console.warn('Stato MULTILIVE non disponibile',e);}}
+async function loadLivePublic(){try{const r=await fetch('/api/live');if(r.ok)renderLive(await r.json());}catch(e){console.warn('Stato LIVE non disponibile',e);}}
 function renderCoverage(data){state.coverage=data||null;render();}
 async function loadCoveragePublic(){try{const r=await fetch('/api/coverage');if(r.ok)renderCoverage(await r.json());}catch(e){console.warn('COVERAGE non disponibile',e);}}
+async function loadGoogleTrends(){
+  try{const response=await fetch('/api/trends');if(!response.ok)throw new Error('Trend HTTP '+response.status);const data=await response.json();state.googleTrendTopics=Array.isArray(data.topics)?data.topics:[];renderTrends();}
+  catch(error){console.warn('Trend Google News non disponibili:',error.message);}
+}
 async function loadCoverageAdmin(){
   try{
     const r=await redRequest('/api/redazione/coverage'),data=await r.json().catch(()=>({}));
@@ -1111,34 +1109,31 @@ document.getElementById('coverage-disable').addEventListener('click',()=>{covera
 async function loadLiveAdmin(){
   try{
     const r=await redRequest('/api/redazione/live'),data=await r.json().catch(()=>({}));
-    if(!r.ok){liveEls.message.textContent=data.error||'Impostazioni MULTILIVE non disponibili.';return;}
-    const screens=Array.isArray(data.screens)?data.screens:(data.videoId?[{videoId:data.videoId,label:''}]:[]);
-    const count=Math.max(1,Math.min(4,Number(data.screenCount||screens.length||1)));liveEls.screenCount.value=String(count);
-    liveEls.screenFields.querySelectorAll('.live-screen-field').forEach(field=>{
-      const i=Number(field.dataset.screen)-1,screen=screens[i]||{};
-      field.querySelector('input[type="url"]').value=screen.videoId?youtubeWatchUrl(screen.videoId):'';
-      const labelInput=field.querySelector('input[type="text"]');if(labelInput)labelInput.value=screen.label||'';
-      field.hidden=i>=count;
-    });
-    liveEls.adminTitle.value=data.title||'';liveEls.adminDescription.value=data.description||'';syncLiveScreenFields();
-    liveEls.message.textContent=data.enabled?'Multilive attiva: '+count+(count===1?' schermo pubblicato.':' schermi pubblicati.'):'Multilive non pubblicata. Puoi preparare da 1 a 4 schermi.';
-  }catch{liveEls.message.textContent='Impossibile caricare le impostazioni MULTILIVE.';}
+    if(!r.ok){liveEls.message.textContent=data.error||'Impostazioni LIVE non disponibili.';return;}
+    const screen=(Array.isArray(data.screens)&&data.screens[0])||(data.videoId?{videoId:data.videoId,label:''}:{});
+    const field=liveEls.screenFields.querySelector('[data-screen="1"]');
+    field.querySelector('input[type="url"]').value=screen.videoId?youtubeWatchUrl(screen.videoId):'';
+    const labelInput=field.querySelector('input[type="text"]');if(labelInput)labelInput.value=screen.label||'';
+    liveEls.adminTitle.value=data.title||'';liveEls.adminDescription.value=data.description||'';
+    liveEls.message.textContent=data.enabled?'LIVE pubblicata.':'LIVE non pubblicata. Puoi preparare una diretta.';
+  }catch{liveEls.message.textContent='Impossibile caricare le impostazioni LIVE.';}
 }
+
 document.getElementById('live-save').addEventListener('click',async()=>{
-  const screenCount=Number(liveEls.screenCount.value),screens=[];
-  for(let i=1;i<=screenCount;i++){const field=liveEls.screenFields.querySelector('[data-screen="'+i+'"]');screens.push({url:field.querySelector('input[type="url"]').value.trim(),label:field.querySelector('input[type="text"]').value.trim()});}
-  const payload={screens,screenCount,title:liveEls.adminTitle.value.trim(),description:liveEls.adminDescription.value.trim(),enabled:true};
-  liveEls.message.textContent='Pubblicazione delle dirette in corso…';
+  const field=liveEls.screenFields.querySelector('[data-screen="1"]');
+  const screens=[{url:field.querySelector('input[type="url"]').value.trim(),label:field.querySelector('input[type="text"]').value.trim()}];
+  const payload={screens,screenCount:1,title:liveEls.adminTitle.value.trim(),description:liveEls.adminDescription.value.trim(),enabled:true};
+  liveEls.message.textContent='Pubblicazione della diretta in corso…';
   try{const r=await redRequest('/api/redazione/live',{method:'PUT',body:JSON.stringify(payload)}),data=await r.json().catch(()=>({}));
     if(!r.ok){liveEls.message.textContent=data.error||'Pubblicazione non riuscita.';return;}
-    liveEls.message.textContent='Multilive pubblicata nella homepage: '+screenCount+(screenCount===1?' schermo.':' schermi.');renderLive(data);
+    liveEls.message.textContent='LIVE pubblicata nella homepage.';renderLive(data);
   }catch{liveEls.message.textContent='Errore di connessione durante la pubblicazione.';}
 });
 document.getElementById('live-disable').addEventListener('click',async()=>{
-  liveEls.message.textContent='Ritiro della multilive in corso…';
+  liveEls.message.textContent='Ritiro della LIVE in corso…';
   try{const r=await redRequest('/api/redazione/live',{method:'PUT',body:JSON.stringify({enabled:false})}),data=await r.json().catch(()=>({}));
     if(!r.ok){liveEls.message.textContent=data.error||'Ritiro non riuscito.';return;}
-    liveEls.message.textContent='Multilive ritirata dalla homepage. I link restano salvati in Redazione.';renderLive(data);
+    liveEls.message.textContent='LIVE ritirata dalla homepage. Il link resta salvato in Redazione.';renderLive(data);
   }catch{liveEls.message.textContent='Errore di connessione durante il ritiro.';}
 });
 
