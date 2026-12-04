@@ -351,7 +351,12 @@ function render() {
   const highlightSlots = ['featured','urgent','developing'];
   const highlightedItems = highlightSlots.map(slot => {
     const saved = state.highlights[slot];
-    return saved ? (eligible.find(item => item.link === saved.link) || saved) : null;
+    if (!saved) return null;
+    const publishedAt = Date.parse(saved.pubDate || '');
+    // Filtro di sicurezza lato homepage: un pin RSS più vecchio di 36 ore
+    // non deve riapparire neppure se il servizio archivio è temporaneamente irraggiungibile.
+    if (!Number.isFinite(publishedAt) || Date.now() - publishedAt > 36 * 60 * 60 * 1000 || publishedAt > Date.now() + 5 * 60 * 1000) return null;
+    return eligible.find(item => item.link === saved.link) || saved;
   }).filter(Boolean);
   const highlightedLinks = new Set(highlightedItems.map(item => item.link));
   // Il flusso RSS resta cronologico; i contenuti social vengono inseriti
