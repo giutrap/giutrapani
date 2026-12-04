@@ -157,6 +157,23 @@ function requireRedazione(req, res, next) {
     return res.status(403).json({ error: 'Credenziali non valide.' });
   next();
 }
+const EDITORIAL_HIGHLIGHT_MAX_AGE_MS = 36 * 60 * 60 * 1000;
+
+// Le evidenze manuali scadono 36 ore dopo la pubblicazione della notizia.
+async function purgeExpiredEditorialHighlights() {
+  if (!pool) return;
+  const result = await pool.query('SELECT slot,article FROM editorial_highlights');
+  const now = Date.now();
+  for (const row of result.rows) {
+    const publishedAt = Date.parse(row.article?.pubDate || '');
+    if (!Number.isFinite(publishedAt) || now - publishedAt > EDITORIAL_HIGHLIGHT_MAX_AGE_MS || publishedAt > now + 5 * 60 * 1000) {
+      await pool.query('DELETE FROM editorial_highlights WHERE slot=$1',[row.slot]);
+      // Evita che la vecchia tabella featured_news ripristini il pin al riavvio.
+      if (row.slot === 'featured') await pool.query('DELETE FROM featured_news WHERE id=1');
+    }
+  }
+}
+
 async function initDatabase() {
   if (!pool) return;
   const ddl = `CREATE TABLE IF NOT EXISTS editorial_notes (id BIGSERIAL PRIMARY KEY, title TEXT NOT NULL DEFAULT '', source TEXT NOT NULL DEFAULT '', original_url TEXT NOT NULL DEFAULT '', notes TEXT NOT NULL DEFAULT '', extra_links TEXT NOT NULL DEFAULT '', published_at TIMESTAMPTZ, created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(), updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW())`;
@@ -167,6 +184,7 @@ async function initDatabase() {
   await pool.query("CREATE TABLE IF NOT EXISTS featured_news (id INTEGER PRIMARY KEY CHECK (id = 1), article JSONB NOT NULL, pinned_at TIMESTAMPTZ NOT NULL DEFAULT NOW())");
   await pool.query("CREATE TABLE IF NOT EXISTS editorial_highlights (slot TEXT PRIMARY KEY CHECK (slot IN ('featured','urgent','developing')), article JSONB NOT NULL, pinned_at TIMESTAMPTZ NOT NULL DEFAULT NOW())");
   await pool.query("INSERT INTO editorial_highlights (slot,article,pinned_at) SELECT 'featured',article,pinned_at FROM featured_news WHERE id=1 ON CONFLICT (slot) DO NOTHING");
+  await purgeExpiredEditorialHighlights();
   await pool.query("CREATE TABLE IF NOT EXISTS live_settings (id INTEGER PRIMARY KEY CHECK (id = 1), enabled BOOLEAN NOT NULL DEFAULT FALSE, video_id TEXT NOT NULL DEFAULT '', title TEXT NOT NULL DEFAULT '', description TEXT NOT NULL DEFAULT '', screens JSONB NOT NULL DEFAULT '[]'::jsonb, updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW())");
   await pool.query("ALTER TABLE live_settings ADD COLUMN IF NOT EXISTS screens JSONB NOT NULL DEFAULT '[]'::jsonb");
   await pool.query("CREATE TABLE IF NOT EXISTS coverage_settings (id INTEGER PRIMARY KEY CHECK (id = 1), enabled BOOLEAN NOT NULL DEFAULT FALSE, title TEXT NOT NULL DEFAULT 'COVERAGE', description TEXT NOT NULL DEFAULT '', after_posts INTEGER NOT NULL DEFAULT 5, screens JSONB NOT NULL DEFAULT '[]'::jsonb, updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW())");
@@ -598,6 +616,7 @@ app.get('/api/diagnostics/feeds', async (req,res) => {
 app.get('/api/highlights', async (req,res) => {
   try {
     if (!pool) return res.json({ highlights:{} });
+    await purgeExpiredEditorialHighlights();
     const result = await pool.query('SELECT slot,article,pinned_at FROM editorial_highlights');
     const highlights = {};
     for (const row of result.rows) highlights[row.slot] = { ...row.article, pinnedAt:row.pinned_at };
