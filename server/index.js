@@ -213,6 +213,9 @@ async function initDatabase() {
     created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(), updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
   )`);
   await pool.query('CREATE INDEX IF NOT EXISTS live_blog_updates_order_idx ON live_blog_updates(blog_id,created_at DESC)');
+  await pool.query("CREATE TABLE IF NOT EXISTS external_live_promo_settings (id INTEGER PRIMARY KEY CHECK (id=1), enabled BOOLEAN NOT NULL DEFAULT FALSE, title TEXT NOT NULL DEFAULT '', subtitle TEXT NOT NULL DEFAULT '', cover_url TEXT NOT NULL DEFAULT '', target_url TEXT NOT NULL DEFAULT '', button_label TEXT NOT NULL DEFAULT 'SEGUI IL LIVE BLOGGING', updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW())");
+  await pool.query("INSERT INTO external_live_promo_settings (id,enabled) VALUES (1,FALSE) ON CONFLICT (id) DO NOTHING");
+
 
   await pool.query('CREATE TABLE IF NOT EXISTS insight_daily (day DATE NOT NULL, event TEXT NOT NULL, count INTEGER NOT NULL DEFAULT 0, PRIMARY KEY(day,event))');
   await pool.query('CREATE TABLE IF NOT EXISTS x_feed_cache (id INTEGER PRIMARY KEY CHECK (id = 1), item JSONB NOT NULL, updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW())');
@@ -936,6 +939,45 @@ function liveBlogUrl(value) {
 function liveBlogPublic(row) {
   return {id:row.id,slug:row.slug,title:row.title,subtitle:row.subtitle||'',coverUrl:row.cover_url||'',status:row.status,featured:row.featured===true,createdAt:row.created_at,updatedAt:row.updated_at,closedAt:row.closed_at||null};
 }
+app.get('/api/external-live-promo', async (req,res) => {
+  try {
+    if(!pool)return res.json({promo:null});
+    const q=await pool.query('SELECT enabled,title,subtitle,cover_url,target_url,button_label,updated_at FROM external_live_promo_settings WHERE id=1');
+    const p=q.rows[0];
+    res.json({promo:p?{enabled:p.enabled===true,title:p.title||'',subtitle:p.subtitle||'',coverUrl:p.cover_url||'',targetUrl:p.target_url||'',buttonLabel:p.button_label||'SEGUI IL LIVE BLOGGING',updatedAt:p.updated_at}:null});
+  } catch {res.status(500).json({error:'Promozione esterna non disponibile.'});}
+});
+app.get('/api/redazione/external-live-promo', async (req,res) => {
+  try {
+    if(!pool)return res.status(503).json({error:'Archivio non configurato.'});
+    const q=await pool.query('SELECT enabled,title,subtitle,cover_url,target_url,button_label FROM external_live_promo_settings WHERE id=1');
+    const p=q.rows[0]||{};
+    res.json({promo:{enabled:p.enabled===true,title:p.title||'',subtitle:p.subtitle||'',coverUrl:p.cover_url||'',targetUrl:p.target_url||'',buttonLabel:p.button_label||'SEGUI IL LIVE BLOGGING'}});
+  } catch {res.status(500).json({error:'Impostazioni della cover esterna non disponibili.'});}
+});
+app.put('/api/redazione/external-live-promo', async (req,res) => {
+  try {
+    if(!pool)return res.status(503).json({error:'Archivio non configurato.'});
+    const body=req.body||{};
+    if(body.enabled!==true){
+      await pool.query('UPDATE external_live_promo_settings SET enabled=FALSE,updated_at=NOW() WHERE id=1');
+      return res.json({ok:true,enabled:false});
+    }
+    const title=String(body.title||'').trim().slice(0,180);
+    const subtitle=String(body.subtitle||'').trim().slice(0,300);
+    const coverUrl=String(body.coverUrl||'').trim();
+    const targetUrl=String(body.targetUrl||'').trim();
+    let cover,target;
+    try{cover=new URL(coverUrl);}catch{return res.status(400).json({error:'Inserisci il link pubblico dell’immagine di copertina.'});}
+    if(cover.protocol!=='https:'||!cover.hostname)return res.status(400).json({error:'Il link della copertina deve iniziare con https://.'});
+    target=liveBlogUrl(targetUrl);
+    if(!target)return res.status(400).json({error:'Inserisci un link HTTPS o HTTP valido al live blogging esterno.'});
+    if(!title)return res.status(400).json({error:'Inserisci il titolo della copertina.'});
+    const buttonLabel=String(body.buttonLabel||'SEGUI IL LIVE BLOGGING').trim().slice(0,70)||'SEGUI IL LIVE BLOGGING';
+    await pool.query("INSERT INTO external_live_promo_settings (id,enabled,title,subtitle,cover_url,target_url,button_label,updated_at) VALUES (1,TRUE,$1,$2,$3,$4,$5,NOW()) ON CONFLICT (id) DO UPDATE SET enabled=TRUE,title=EXCLUDED.title,subtitle=EXCLUDED.subtitle,cover_url=EXCLUDED.cover_url,target_url=EXCLUDED.target_url,button_label=EXCLUDED.button_label,updated_at=NOW()",[title,subtitle,cover.href,target,buttonLabel]);
+    res.json({ok:true,enabled:true});
+  } catch {res.status(500).json({error:'Salvataggio della cover esterna non riuscito.'});}
+});
 app.get('/api/live-blogs/featured', async (req,res) => {
   try {
     if(!pool)return res.json({blog:null});
