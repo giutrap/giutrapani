@@ -899,7 +899,7 @@ const liveEls = {
   adminDescription:document.getElementById('live-admin-description'), message:document.getElementById('live-admin-message')
 };
 const coverageEls = {
-  enabled:document.getElementById('coverage-enabled'), afterPosts:document.getElementById('coverage-after-posts'),
+  enabled:document.getElementById('coverage-enabled'),
   title:document.getElementById('coverage-admin-title'), description:document.getElementById('coverage-admin-description'),
   screenCount:document.getElementById('coverage-screen-count'), screenFields:document.getElementById('coverage-screen-fields'),
   message:document.getElementById('coverage-admin-message')
@@ -1092,7 +1092,6 @@ async function loadCoverageAdmin(){
     const r=await redRequest('/api/redazione/coverage'),data=await r.json().catch(()=>({}));
     if(!r.ok){coverageEls.message.textContent=data.error||'Impostazioni COVERAGE non disponibili.';return;}
     coverageEls.enabled.value=String(data.enabled===true);
-    coverageEls.afterPosts.value=String(data.afterPosts||5);
     coverageEls.title.value=!data.title||data.title==='COVERAGE'?'MULTILIVE':data.title;
     coverageEls.description.value=data.description||'';
     const screens=Array.isArray(data.screens)?data.screens:[];
