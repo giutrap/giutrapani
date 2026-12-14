@@ -2371,3 +2371,16 @@ body{font-size:18px;line-height:1.4}
 .external-live-admin-block label{display:block;margin:10px 0 4px;font-size:13px;font-weight:700;color:#4e5661}
 .external-live-admin-block input,.external-live-admin-block select{display:block;width:100%;margin:6px 0 10px;padding:10px;border:1px solid #d9dde2;border-radius:3px;font:15px Arial,sans-serif;background:#fff}
 @media(max-width:650px){.external-live-admin-block{padding:13px}}
+
+
+/* Editoriale principale in homepage */
+.editorial-hero{margin:0 0 24px;}
+.editorial-hero-link{position:relative;display:flex;align-items:flex-end;min-height:clamp(190px,24vw,340px);overflow:hidden;border-radius:4px;background:#142235;color:#fff;text-decoration:none}
+.editorial-hero-image{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+.editorial-hero-shade{position:absolute;inset:0;background:linear-gradient(90deg,rgba(5,15,28,.88),rgba(5,15,28,.25) 75%),linear-gradient(0deg,rgba(0,0,0,.4),transparent 65%)}
+.editorial-hero-copy{position:relative;z-index:1;display:flex;flex-direction:column;align-items:flex-start;gap:10px;padding:clamp(20px,4vw,48px);max-width:900px}
+.editorial-hero-kicker{font:700 12px 'Economica',Arial,sans-serif;letter-spacing:1.6px;color:#fff}
+.editorial-hero-copy strong{font:700 clamp(27px,4vw,48px)/1.05 'Economica',Arial,sans-serif;color:#fff}
+.editorial-hero-action{margin-top:5px;padding:10px 16px;background:#bd252d;color:#fff;font:700 14px 'Economica',Arial,sans-serif;letter-spacing:.7px}
+.editorial-hero-link:hover .editorial-hero-action{background:#a51e26}
+@media(max-width:650px){.editorial-hero-link{min-height:190px}.editorial-hero-copy{padding:20px}.editorial-hero-copy strong{font-size:29px}}
