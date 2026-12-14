@@ -2384,3 +2384,23 @@ body{font-size:18px;line-height:1.4}
 .editorial-hero-action{margin-top:5px;padding:10px 16px;background:#bd252d;color:#fff;font:700 14px 'Economica',Arial,sans-serif;letter-spacing:.7px}
 .editorial-hero-link:hover .editorial-hero-action{background:#a51e26}
 @media(max-width:650px){.editorial-hero-link{min-height:190px}.editorial-hero-copy{padding:20px}.editorial-hero-copy strong{font-size:29px}}
+
+
+/* MULTILIVE YouTube: una riga fino a tre schermi, griglia 2x2 con quattro; mobile in colonna */
+.multilive-section{width:100%;max-width:1440px;margin:22px auto 28px;padding:0 28px;box-sizing:border-box}
+.multilive-section[hidden]{display:none}
+.multilive-heading{display:flex;align-items:center;margin-bottom:8px}
+.multilive-section>h2{font:700 clamp(21px,2.4vw,30px)/1.15 'Economica',Arial,sans-serif;margin:8px 0 4px;color:#17191d}
+.multilive-section>p{font:15px/1.45 Arial,sans-serif;color:#69727e;margin:0 0 14px}
+.multilive-screen-grid{display:grid;grid-template-columns:repeat(1,minmax(0,1fr));gap:16px;width:100%;align-items:start}
+.multilive-screen-grid[data-count="2"]{grid-template-columns:repeat(2,minmax(0,1fr))}
+.multilive-screen-grid[data-count="3"]{grid-template-columns:repeat(3,minmax(0,1fr))}
+.multilive-screen-grid[data-count="4"]{grid-template-columns:repeat(2,minmax(0,1fr))}
+.multilive-screen-card{min-width:0;background:#fff;border:1px solid #e1e5e9;border-radius:6px;overflow:hidden}
+.multilive-video-meta{display:flex;flex-direction:column;gap:4px;padding:10px 12px}
+.multilive-video-meta strong{font:700 clamp(15px,1.35vw,19px)/1.2 'Economica',Arial,sans-serif;color:#172b40}
+.multilive-video-meta span{font:12px/1.3 Arial,sans-serif;color:#69727e}
+.multilive-video-frame{width:100%;aspect-ratio:16/9;position:relative;background:#111;overflow:hidden}
+.multilive-video-frame iframe{position:absolute;inset:0;width:100%;height:100%;border:0}
+.multilive-video-frame .coverage-video-preview{position:absolute;inset:0;width:100%;height:100%;aspect-ratio:auto}
+@media(max-width:760px){.multilive-section{padding:0 14px;margin:16px auto 22px}.multilive-screen-grid,.multilive-screen-grid[data-count="2"],.multilive-screen-grid[data-count="3"],.multilive-screen-grid[data-count="4"]{grid-template-columns:minmax(0,1fr)}.multilive-screen-grid{gap:14px}.multilive-section>p{font-size:13px}}
