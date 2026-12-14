@@ -147,6 +147,19 @@
         <section class="live-blog-admin">
           <div class="redazione-step">05 · DIRETTE E AGGIORNAMENTI</div><h3>LIVE BLOGGING · DIRETTE REDAZIONALI</h3>
           <p>Usa questa funzione solo quando seguiamo un evento in tempo reale: crea la pagina, pubblica gli aggiornamenti e promuovi la diretta in homepage.</p>
+          <div class="external-live-admin-block">
+            <h4>PROMOZIONE ESTERNA · COVER + LINK</h4>
+            <p>Pubblica in homepage una copertina che rimanda a un live blogging ospitato su un altro sito. Non crea una pagina interna e non modifica gli aggiornamenti redazionali.</p>
+            <label for="external-live-enabled">Pubblicazione</label>
+            <select id="external-live-enabled"><option value="false">Non pubblicato</option><option value="true">Pubblica cover esterna</option></select>
+            <label for="external-live-title">Titolo</label><input id="external-live-title" maxlength="180" placeholder="Es. Speciale G20 Miami">
+            <label for="external-live-subtitle">Sottotitolo (facoltativo)</label><input id="external-live-subtitle" maxlength="300" placeholder="Tutti gli aggiornamenti · Ansa">
+            <label for="external-live-cover">Link immagine cover (URL pubblico)</label><input id="external-live-cover" type="url" placeholder="https://...">
+            <label for="external-live-url">Link al live blogging esterno</label><input id="external-live-url" type="url" placeholder="https://...">
+            <label for="external-live-button">Testo del pulsante</label><input id="external-live-button" maxlength="70" value="SEGUI IL LIVE BLOGGING">
+            <div class="redazione-actions"><button type="button" id="external-live-save">PUBBLICA / AGGIORNA COVER</button><button type="button" id="external-live-disable">RITIRA COVER</button></div>
+            <p id="external-live-message" role="status"></p>
+          </div>
           <input type="hidden" id="live-blog-id">
           <label for="live-blog-title">Titolo dell'evento</label><input id="live-blog-title" maxlength="180" placeholder="Es. Elezioni, lo spoglio in diretta">
           <label for="live-blog-slug">Indirizzo della pagina (facoltativo)</label><input id="live-blog-slug" maxlength="90" placeholder="elezioni-spoglio">
