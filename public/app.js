@@ -1064,7 +1064,7 @@ function renderCoverage(data){
   section.hidden=!enabled;grid.replaceChildren();
   if(!enabled)return;
   grid.dataset.count=String(screens.length);
-  title.textContent=data.title||'MULTILIVE';title.hidden=!data.title;
+  title.textContent=!data.title||data.title==='COVERAGE'?'MULTILIVE':data.title;title.hidden=!data.title;
   description.textContent=data.description||'';description.hidden=!data.description;
   screens.forEach((screen,index)=>{
     const card=document.createElement('article');card.className='multilive-screen-card';
@@ -1093,7 +1093,7 @@ async function loadCoverageAdmin(){
     if(!r.ok){coverageEls.message.textContent=data.error||'Impostazioni COVERAGE non disponibili.';return;}
     coverageEls.enabled.value=String(data.enabled===true);
     coverageEls.afterPosts.value=String(data.afterPosts||5);
-    coverageEls.title.value=data.title||'COVERAGE';
+    coverageEls.title.value=!data.title||data.title==='COVERAGE'?'MULTILIVE':data.title;
     coverageEls.description.value=data.description||'';
     const screens=Array.isArray(data.screens)?data.screens:[];
     const count=Math.max(1,Math.min(4,screens.length||1));
