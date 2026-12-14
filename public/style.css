@@ -2362,3 +2362,12 @@ body{font-size:18px;line-height:1.4}
     grid-auto-flow:row!important;
   }
 }
+
+
+/* COVER ESTERNA · promozione di live blogging ospitati altrove */
+.external-live-admin-block{margin:18px 0 22px;padding:16px;border:1px solid var(--line);border-left:3px solid #285b89;background:#f8fafc}
+.external-live-admin-block h4{margin:0 0 6px;font:700 19px/1.1 'Economica',Arial,sans-serif;letter-spacing:.04em}
+.external-live-admin-block p{margin:6px 0 12px;color:var(--muted);font-size:13px}
+.external-live-admin-block label{display:block;margin:10px 0 4px;font-size:13px;font-weight:700;color:#4e5661}
+.external-live-admin-block input,.external-live-admin-block select{display:block;width:100%;margin:6px 0 10px;padding:10px;border:1px solid #d9dde2;border-radius:3px;font:15px Arial,sans-serif;background:#fff}
+@media(max-width:650px){.external-live-admin-block{padding:13px}}
