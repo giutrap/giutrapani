@@ -42,6 +42,11 @@
         <div id="poll-content" class="poll-content"></div>
       </section>
     </section>
+    <section id="multilive-section" class="multilive-section" hidden aria-label="Multilive YouTube">
+      <div class="multilive-heading"><span class="live-pill">MULTILIVE</span></div>
+      <h2 id="multilive-title"></h2><p id="multilive-description"></p>
+      <div id="multilive-screen-grid" class="multilive-screen-grid" data-count="1"></div>
+    </section>
     <section class="editorial-links-grid" aria-label="Podcast e contenuti social">
       <section id="podcast-section" class="editorial-link-card podcast-card" hidden>
         <a id="podcast-card-link" class="editorial-link-anchor" href="#" target="_blank" rel="noopener noreferrer">
@@ -91,7 +96,7 @@
 
         <section class="live-admin">
           <div class="redazione-step">03 · REGIA VIDEO</div><h3>GESTIONE LIVE YOUTUBE</h3>
-          <p>Pubblica una sola diretta YouTube nella testata, accanto ai TREND. Per seguire più dirette contemporaneamente usa COVERAGE.</p>
+          <p>Pubblica una sola diretta YouTube. Questa funzione resta indipendente dalla MULTILIVE, dedicata agli eventi con più dirette contemporanee.</p>
           <div id="live-screen-fields" class="live-screen-fields">
             <div class="live-screen-field" data-screen="1"><h4>Diretta YouTube</h4><label for="live-screen-1-url">Link YouTube</label><input id="live-screen-1-url" type="url" placeholder="https://www.youtube.com/watch?v=..." autocomplete="url"><label for="live-screen-1-title">Etichetta (facoltativa)</label><input id="live-screen-1-title" type="text" maxlength="80" placeholder="Es. Conferenza stampa"></div>
           </div>
@@ -103,22 +108,21 @@
 
 
         <section class="coverage-admin">
-          <div class="redazione-step">04 · EVENTI STRAORDINARI</div><h3>GESTIONE COVERAGE YOUTUBE</h3>
-          <p>Attiva questo riquadro soltanto per le notizie di particolare rilievo. Puoi inserire fino a tre dirette o video YouTube; COVERAGE comparirà nel flusso dopo il numero di articoli scelto.</p>
+          <div class="redazione-step">04 · REGIA VIDEO</div><h3>GESTIONE MULTILIVE YOUTUBE</h3>
+          <p>Pubblica fino a quattro dirette YouTube contemporaneamente. Su desktop: una, due o tre finestre su una riga; con quattro finestre, disposizione 2×2. Su smartphone i video sono sempre in colonna.</p>
           <label for="coverage-enabled">Pubblicazione</label>
-          <select id="coverage-enabled" class="live-screen-count-select"><option value="false">Non pubblicato</option><option value="true">Pubblica COVERAGE</option></select>
-          <label for="coverage-after-posts">Inserisci dopo quanti articoli</label>
-          <input id="coverage-after-posts" type="number" min="1" max="200" value="5">
-          <label for="coverage-admin-title">Titolo del riquadro</label><input id="coverage-admin-title" maxlength="140" value="COVERAGE">
-          <label for="coverage-admin-description">Sottotitolo (facoltativo)</label><input id="coverage-admin-description" maxlength="300" placeholder="Es. La crisi in diretta: tre punti di osservazione">
-          <label for="coverage-screen-count">Numero di video</label>
-          <select id="coverage-screen-count" class="live-screen-count-select"><option value="1">1 video</option><option value="2">2 video</option><option value="3">3 video</option></select>
+          <select id="coverage-enabled" class="live-screen-count-select"><option value="false">Non pubblicata</option><option value="true">Pubblica MULTILIVE</option></select>
+          <label for="coverage-admin-title">Titolo del riquadro (facoltativo)</label><input id="coverage-admin-title" maxlength="140" value="MULTILIVE">
+          <label for="coverage-admin-description">Descrizione (facoltativa)</label><input id="coverage-admin-description" maxlength="300" placeholder="Es. Segui le elezioni da più dirette">
+          <label for="coverage-screen-count">Numero di dirette</label>
+          <select id="coverage-screen-count" class="live-screen-count-select"><option value="1">1 diretta</option><option value="2">2 dirette</option><option value="3">3 dirette</option><option value="4">4 dirette</option></select>
           <div id="coverage-screen-fields" class="live-screen-fields">
             <div class="live-screen-field" data-coverage-screen="1"><h4>Video 1</h4><label for="coverage-screen-1-url">Link YouTube</label><input id="coverage-screen-1-url" type="url" placeholder="https://www.youtube.com/watch?v=..."><label for="coverage-screen-1-title">Titolo del video</label><input id="coverage-screen-1-title" maxlength="180" placeholder="Titolo della diretta"><label for="coverage-screen-1-channel">Canale / fonte</label><input id="coverage-screen-1-channel" maxlength="100" placeholder="Es. Sky News"></div>
             <div class="live-screen-field" data-coverage-screen="2" hidden><h4>Video 2</h4><label for="coverage-screen-2-url">Link YouTube</label><input id="coverage-screen-2-url" type="url" placeholder="https://www.youtube.com/watch?v=..."><label for="coverage-screen-2-title">Titolo del video</label><input id="coverage-screen-2-title" maxlength="180" placeholder="Titolo della diretta"><label for="coverage-screen-2-channel">Canale / fonte</label><input id="coverage-screen-2-channel" maxlength="100" placeholder="Nome del canale"></div>
             <div class="live-screen-field" data-coverage-screen="3" hidden><h4>Video 3</h4><label for="coverage-screen-3-url">Link YouTube</label><input id="coverage-screen-3-url" type="url" placeholder="https://www.youtube.com/watch?v=..."><label for="coverage-screen-3-title">Titolo del video</label><input id="coverage-screen-3-title" maxlength="180" placeholder="Titolo della diretta"><label for="coverage-screen-3-channel">Canale / fonte</label><input id="coverage-screen-3-channel" maxlength="100" placeholder="Nome del canale"></div>
+            <div class="live-screen-field" data-coverage-screen="4" hidden><h4>Diretta 4</h4><label for="coverage-screen-4-url">Link YouTube</label><input id="coverage-screen-4-url" type="url" placeholder="https://www.youtube.com/watch?v=..."><label for="coverage-screen-4-title">Titolo del video</label><input id="coverage-screen-4-title" maxlength="180" placeholder="Titolo della diretta"><label for="coverage-screen-4-channel">Canale / fonte</label><input id="coverage-screen-4-channel" maxlength="100" placeholder="Nome del canale"></div>
           </div>
-          <div class="redazione-actions"><button type="button" id="coverage-save">PUBBLICA / AGGIORNA COVERAGE</button><button type="button" id="coverage-disable">RITIRA COVERAGE</button></div>
+          <div class="redazione-actions"><button type="button" id="coverage-save">PUBBLICA / AGGIORNA MULTILIVE</button><button type="button" id="coverage-disable">RITIRA MULTILIVE</button></div>
           <p id="coverage-admin-message" role="status"></p>
         </section>
 
