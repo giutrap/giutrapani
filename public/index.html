@@ -25,6 +25,7 @@
   </div>
 </header>
   <main class="container">
+    <section id="editorial-hero" class="editorial-hero" hidden aria-label="Editoriale della Redazione"></section>
     <section id="live-blog-promo" class="live-blog-promo" hidden aria-label="Live Blog della redazione"></section>
     <section class="top-feature-grid" aria-label="Live e trend del giorno">
       <section id="live-section" class="live-section" hidden aria-label="Multilive YouTube">
@@ -80,15 +81,12 @@
     <section class="redazione-drawer" role="dialog" aria-modal="true" aria-labelledby="redazione-heading">
       <header class="redazione-header"><div><span class="redazione-kicker">AREA PRIVATA</span><h2 id="redazione-heading">REDAZIONE</h2></div><button type="button" class="redazione-close" data-redazione-close aria-label="Chiudi">×</button></header>
       <div class="redazione-content">
-        <form id="redazione-form"><div class="redazione-section-heading"><span>01 · CONTENUTO EDITORIALE</span><h3>NOTA DI REDAZIONE</h3><p>Pubblica una singola nota o un contenuto curato dalla redazione.</p></div><input type="hidden" id="redazione-id">
-          <label for="redazione-title">Titolo</label><input id="redazione-title" required>
-          <label for="redazione-source">Fonte</label><input id="redazione-source">
-          <label for="redazione-url">Link alla notizia originale (facoltativo)</label><input id="redazione-url" type="url" placeholder="https://… incolla il link, se disponibile">
-          <label for="redazione-notes">Testo</label><textarea id="redazione-notes" rows="12" placeholder="Scrivi il testo della nota…"></textarea>
-          <label for="redazione-image">Link immagine (facoltativo)</label><input id="redazione-image" type="url" placeholder="https://… incolla il link diretto all’immagine">
+        <form id="redazione-form"><div class="redazione-section-heading"><span>01 · CONTENUTO EDITORIALE</span><h3>EDITORIALE</h3><p>Scrivi un editoriale originale della Redazione. Se pubblicato, sarà messo in evidenza in cima alla homepage e aprirà una pagina dedicata.</p></div><input type="hidden" id="redazione-id"><input type="hidden" id="redazione-source"><input type="hidden" id="redazione-url">
+          <label for="redazione-image">Immagine di copertina (URL)</label><input id="redazione-image" type="url" placeholder="https://… link diretto all’immagine" required>
           <div id="redazione-image-preview" class="redazione-image-preview" hidden><img id="redazione-image-preview-img" alt="Anteprima copertina"><span>Anteprima della copertina</span></div>
-          <small class="redazione-field-help">Incolla, se necessario, l’indirizzo diretto di un’immagine pubblica (JPG, PNG o WebP).</small>
-          <div class="redazione-actions"><button type="submit">SALVA NELL’ARCHIVIO</button><button type="button" id="redazione-new">NUOVA NOTA</button></div><p id="redazione-message" role="status"></p>
+          <label for="redazione-title">Titolo</label><input id="redazione-title" maxlength="180" required placeholder="Titolo dell’editoriale">
+          <label for="redazione-notes">Testo editoriale</label><textarea id="redazione-notes" rows="16" required placeholder="Scrivi il testo dell’editoriale…"></textarea>
+          <div class="redazione-actions"><button type="submit">SALVA EDITORIALE</button><button type="button" id="redazione-new">NUOVO EDITORIALE</button></div><p id="redazione-message" role="status"></p>
         </form>
 
         <section class="live-admin">
