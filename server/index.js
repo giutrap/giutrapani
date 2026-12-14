@@ -867,18 +867,20 @@ app.put('/api/redazione/media', async (req,res) => {
     res.json({ enabled:item.enabled === true, postId:item.post_id || '', postUrl:item.url || '', title:item.title || '', caption:item.caption || '' });
   } catch { res.status(500).json({ error:'Non è stato possibile aggiornare il contenuto media.' }); }
 });
-app.get('/api/redazione/notes', async (req,res) => {
+app.get('/api/redazione/notes', requireRedazione, async (req,res) => {
   try {
     if (!pool) return res.status(503).json({ error:'Archivio non configurato.' });
     const result = await pool.query('SELECT id,title,source,original_url,notes,extra_links,image_url,published_at,created_at,updated_at FROM editorial_notes ORDER BY updated_at DESC');
     res.json({ notes:result.rows });
   } catch { res.status(500).json({ error:'Errore nella lettura dell’archivio.' }); }
 });
-app.post('/api/redazione/notes', async (req,res) => {
+app.post('/api/redazione/notes', requireRedazione, async (req,res) => {
   try {
     if (!pool) return res.status(503).json({ error:'Archivio non configurato.' });
     const { title='',source='',original_url='',image_url='',notes='',extra_links='' } = req.body || {};
+    if (!String(title).trim() || !String(notes).trim()) return res.status(400).json({error:'Inserisci il titolo e il testo dell’editoriale.'});
     let safeImage = '';
+    if (!String(image_url).trim()) return res.status(400).json({error:'Inserisci il link dell’immagine di copertina.'});
     if (String(image_url).trim()) {
       let parsed;
       try { parsed = new URL(String(image_url).trim()); } catch { return res.status(400).json({ error:'Inserisci un link immagine valido.' }); }
@@ -889,7 +891,7 @@ app.post('/api/redazione/notes', async (req,res) => {
     res.status(201).json({ id:result.rows[0].id });
   } catch { res.status(500).json({ error:'Errore nel salvataggio.' }); }
 });
-app.put('/api/redazione/notes/:id', async (req,res) => {
+app.put('/api/redazione/notes/:id', requireRedazione, async (req,res) => {
   try {
     if (!pool) return res.status(503).json({ error:'Archivio non configurato.' });
     const { title='',source='',original_url='',image_url='',notes='',extra_links='' } = req.body || {};
@@ -905,7 +907,7 @@ app.put('/api/redazione/notes/:id', async (req,res) => {
     res.json({ ok:true });
   } catch { res.status(500).json({ error:'Errore nella modifica.' }); }
 });
-app.post('/api/redazione/notes/:id/publish', async (req,res) => {
+app.post('/api/redazione/notes/:id/publish', requireRedazione, async (req,res) => {
   try {
     if (!pool) return res.status(503).json({ error:'Archivio non configurato.' });
     const result = await pool.query("UPDATE editorial_notes SET published_at=COALESCE(published_at,NOW()),updated_at=NOW() WHERE id=$1 RETURNING id,published_at",[req.params.id]);
@@ -913,7 +915,7 @@ app.post('/api/redazione/notes/:id/publish', async (req,res) => {
     res.json({ ok:true, published_at:result.rows[0].published_at });
   } catch { res.status(500).json({ error:'Pubblicazione non riuscita.' }); }
 });
-app.post('/api/redazione/notes/:id/unpublish', async (req,res) => {
+app.post('/api/redazione/notes/:id/unpublish', requireRedazione, async (req,res) => {
   try {
     if (!pool) return res.status(503).json({ error:'Archivio non configurato.' });
     const result = await pool.query("UPDATE editorial_notes SET published_at=NULL,updated_at=NOW() WHERE id=$1 RETURNING id",[req.params.id]);
@@ -921,7 +923,7 @@ app.post('/api/redazione/notes/:id/unpublish', async (req,res) => {
     res.json({ ok:true });
   } catch { res.status(500).json({ error:'Operazione non riuscita.' }); }
 });
-app.delete('/api/redazione/notes/:id', async (req,res) => {
+app.delete('/api/redazione/notes/:id', requireRedazione, async (req,res) => {
   try {
     if (!pool) return res.status(503).json({ error:'Archivio non configurato.' });
     await pool.query('DELETE FROM editorial_notes WHERE id=$1',[req.params.id]); res.json({ ok:true });
