@@ -383,13 +383,6 @@ function render() {
     ? '<aside class="feed-special-card feed-podcast-card"><a href="' + esc(state.podcast.url) + '" target="_blank" rel="noopener noreferrer"><span class="feed-special-kicker">PODCAST</span><strong>' + esc(state.podcast.title || 'Il Podcast') + '</strong>' + (state.podcast.description ? '<span class="feed-special-description">' + esc(state.podcast.description) + '</span>' : '') + '<span class="feed-special-action">ASCOLTA ORA ↗</span></a></aside>' : '';
   const memeCard = state.media && state.media.enabled && state.media.postUrl
     ? '<aside class="feed-special-card feed-meme-card"><a href="' + esc(state.media.postUrl) + '" target="_blank" rel="noopener noreferrer"><span class="feed-special-kicker">SOCIAL</span><strong>' + esc(state.media.title || 'Il Meme') + '</strong>' + (state.media.caption ? '<span class="feed-special-description">' + esc(state.media.caption) + '</span>' : '') + '<span class="feed-special-action">GUARDA ↗</span></a></aside>' : '';
-  const coverageScreens = state.coverage && Array.isArray(state.coverage.screens) ? state.coverage.screens.slice(0,3) : [];
-  const coverageCard = state.coverage && state.coverage.enabled && coverageScreens.length
-    ? '<aside class="feed-special-card feed-coverage-card"><div class="coverage-heading"><span class="feed-special-kicker">COVERAGE</span><strong>' + esc(state.coverage.title || 'COVERAGE') + '</strong>' + (state.coverage.description ? '<span class="feed-special-description">' + esc(state.coverage.description) + '</span>' : '') + '</div><div class="coverage-video-grid">' + coverageScreens.map((screen,index) => {
-        const videoId = /^[A-Za-z0-9_-]{11}$/.test(String(screen.videoId || '')) ? String(screen.videoId) : '';
-        if (!videoId) return '';
-        return '<article class="coverage-video-card"><button type="button" class="coverage-video-preview" data-coverage-video="' + videoId + '" aria-label="Avvia: ' + esc(screen.title || ('Video ' + (index+1))) + '" style="background-image:linear-gradient(0deg,rgba(8,18,30,.38),rgba(8,18,30,.06)),url(https://i.ytimg.com/vi/' + videoId + '/hqdefault.jpg)"><span class="coverage-play-icon" aria-hidden="true"></span><span class="coverage-live-label">GUARDA</span></button><div class="coverage-video-meta"><strong>' + esc(screen.title || 'Diretta YouTube') + '</strong><span>' + esc(screen.channel || 'YouTube') + '</span></div></article>';
-      }).join('') + '</div></aside>' : '';
   el.articles.innerHTML = visibleRows.map((item, index) => {
     const link = esc(item.link || '#');
     const category = newsCategory(item);
@@ -421,25 +414,10 @@ function render() {
       + '</article>'
       + (((state.currentPage - 1) * PAGE_SIZE + index + 1) === 5 ? podcastCard : '')
       + (((state.currentPage - 1) * PAGE_SIZE + index + 1) === 10 ? memeCard : '')
-      + (((state.currentPage - 1) * PAGE_SIZE + index + 1) === Number(state.coverage && state.coverage.afterPosts || 5) ? coverageCard : '');
+      ;
   }).join('');
 
   el.emptyState.hidden = rows.length > 0;
-  el.articles.querySelectorAll('[data-coverage-video]').forEach(button => button.addEventListener('click', () => {
-    const videoId = button.dataset.coverageVideo || '';
-    if (!/^[A-Za-z0-9_-]{11}$/.test(videoId)) return;
-    const iframe = document.createElement('iframe');
-    iframe.src = 'https://www.youtube-nocookie.com/embed/' + encodeURIComponent(videoId) + '?autoplay=1&rel=0';
-    iframe.title = button.getAttribute('aria-label') || 'Video YouTube';
-    iframe.allow = 'accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share';
-    iframe.referrerPolicy = 'strict-origin-when-cross-origin';
-    iframe.allowFullscreen = true;
-    const wrap = document.createElement('div');
-    wrap.className = 'coverage-video-frame';
-    wrap.appendChild(iframe);
-    button.replaceWith(wrap);
-    sendInsight('live_open');
-  }));
   el.pagination.innerHTML = rows.length > 0
     ? '<div class="pagination-info">Pagina ' + state.currentPage + ' di ' + pageCount + ' · visualizzati ' + ((state.currentPage - 1) * PAGE_SIZE + 1) + '–' + Math.min(state.currentPage * PAGE_SIZE, rows.length) + ' di ' + rows.length + '</div>'
       + '<div class="pagination-controls">'
@@ -1077,7 +1055,33 @@ function renderLive(data) {
   });
 }
 async function loadLivePublic(){try{const r=await fetch('/api/live');if(r.ok)renderLive(await r.json());}catch(e){console.warn('Stato LIVE non disponibile',e);}}
-function renderCoverage(data){state.coverage=data||null;render();}
+function renderCoverage(data){
+  state.coverage=data||null;
+  const section=document.getElementById('multilive-section'),grid=document.getElementById('multilive-screen-grid');
+  const title=document.getElementById('multilive-title'),description=document.getElementById('multilive-description');
+  const screens=(Array.isArray(data&&data.screens)?data.screens:[]).filter(x=>x&&/^[A-Za-z0-9_-]{11}$/.test(String(x.videoId||''))).slice(0,4);
+  const enabled=Boolean(data&&data.enabled&&screens.length);
+  section.hidden=!enabled;grid.replaceChildren();
+  if(!enabled)return;
+  grid.dataset.count=String(screens.length);
+  title.textContent=data.title||'MULTILIVE';title.hidden=!data.title;
+  description.textContent=data.description||'';description.hidden=!data.description;
+  screens.forEach((screen,index)=>{
+    const card=document.createElement('article');card.className='multilive-screen-card';
+    const meta=document.createElement('div');meta.className='multilive-video-meta';
+    const name=document.createElement('strong');name.textContent=screen.title||('Diretta '+(index+1));
+    const channel=document.createElement('span');channel.textContent=screen.channel||'YouTube';meta.append(name,channel);
+    const wrap=document.createElement('div');wrap.className='coverage-video-frame multilive-video-frame';
+    const button=document.createElement('button');button.type='button';button.className='coverage-video-preview';button.setAttribute('aria-label','Avvia '+name.textContent);
+    button.style.backgroundImage='linear-gradient(0deg,rgba(8,18,30,.38),rgba(8,18,30,.06)),url(https://i.ytimg.com/vi/'+encodeURIComponent(screen.videoId)+'/hqdefault.jpg)';
+    button.innerHTML='<span class="coverage-play-icon" aria-hidden="true"></span><span class="coverage-live-label">AVVIA DIRETTA</span>';
+    button.addEventListener('click',()=>{
+      const iframe=document.createElement('iframe');iframe.src='https://www.youtube-nocookie.com/embed/'+encodeURIComponent(screen.videoId)+'?autoplay=1&rel=0';iframe.title=name.textContent;iframe.allow='accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share';iframe.referrerPolicy='strict-origin-when-cross-origin';iframe.allowFullscreen=true;
+      wrap.replaceChildren(iframe);sendInsight('live_open');
+    });
+    wrap.appendChild(button);card.append(meta,wrap);grid.appendChild(card);
+  });
+}
 async function loadCoveragePublic(){try{const r=await fetch('/api/coverage');if(r.ok)renderCoverage(await r.json());}catch(e){console.warn('COVERAGE non disponibile',e);}}
 async function loadGoogleTrends(){
   try{const response=await fetch('/api/trends');if(!response.ok)throw new Error('Trend HTTP '+response.status);const data=await response.json();state.googleTrendTopics=Array.isArray(data.topics)?data.topics:[];renderTrends();}
@@ -1092,7 +1096,7 @@ async function loadCoverageAdmin(){
     coverageEls.title.value=data.title||'COVERAGE';
     coverageEls.description.value=data.description||'';
     const screens=Array.isArray(data.screens)?data.screens:[];
-    const count=Math.max(1,Math.min(3,screens.length||1));
+    const count=Math.max(1,Math.min(4,screens.length||1));
     coverageEls.screenCount.value=String(count);
     coverageEls.screenFields.querySelectorAll('[data-coverage-screen]').forEach(field=>{
       const i=Number(field.dataset.coverageScreen)-1,screen=screens[i]||{};
@@ -1102,11 +1106,11 @@ async function loadCoverageAdmin(){
       field.hidden=i>=count;
     });
     syncCoverageFields();
-    coverageEls.message.textContent=data.enabled?'COVERAGE pubblicato dopo '+data.afterPosts+' articoli.':'COVERAGE non pubblicato. Le impostazioni possono essere preparate e salvate.';
+    coverageEls.message.textContent=data.enabled?'MULTILIVE pubblicata con '+screens.length+' dirette.':'MULTILIVE non pubblicata. Puoi preparare le dirette.';
   }catch{coverageEls.message.textContent='Impossibile caricare le impostazioni COVERAGE.';}
 }
 function syncCoverageFields(){
-  const count=Math.max(1,Math.min(3,Number(coverageEls.screenCount.value)||1));
+  const count=Math.max(1,Math.min(4,Number(coverageEls.screenCount.value)||1));
   coverageEls.screenFields.querySelectorAll('[data-coverage-screen]').forEach(field=>{field.hidden=Number(field.dataset.coverageScreen)>count;});
 }
 coverageEls.screenCount.addEventListener('change',syncCoverageFields);
@@ -1116,12 +1120,12 @@ async function saveCoverage(enabled){
     const field=coverageEls.screenFields.querySelector('[data-coverage-screen="'+i+'"]');
     screens.push({url:field.querySelector('input[type="url"]').value.trim(),title:field.querySelector('input[id$="-title"]').value.trim(),channel:field.querySelector('input[id$="-channel"]').value.trim()});
   }
-  const payload={enabled,afterPosts:Number(coverageEls.afterPosts.value||5),title:coverageEls.title.value.trim(),description:coverageEls.description.value.trim(),screens};
-  coverageEls.message.textContent=enabled?'Pubblicazione di COVERAGE in corso…':'Ritiro di COVERAGE in corso…';
+  const payload={enabled,title:coverageEls.title.value.trim()||'MULTILIVE',description:coverageEls.description.value.trim(),screens};
+  coverageEls.message.textContent=enabled?'Pubblicazione della MULTILIVE in corso…':'Ritiro della MULTILIVE in corso…';
   try{
     const r=await redRequest('/api/redazione/coverage',{method:'PUT',body:JSON.stringify(payload)}),data=await r.json().catch(()=>({}));
     if(!r.ok){coverageEls.message.textContent=data.error||'Operazione non riuscita.';return;}
-    coverageEls.message.textContent=enabled?'COVERAGE pubblicato dopo '+data.afterPosts+' articoli.':'COVERAGE ritirato dalla homepage. Le impostazioni restano disponibili.';
+    coverageEls.message.textContent=enabled?'MULTILIVE pubblicata nella homepage.':'MULTILIVE ritirata dalla homepage. Le impostazioni restano disponibili.';
     renderCoverage(data);
   }catch{coverageEls.message.textContent='Errore di connessione durante il salvataggio di COVERAGE.';}
 }
