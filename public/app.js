@@ -15,7 +15,8 @@ function renderHeaderClock() {
 }
 renderHeaderClock();
 setInterval(renderHeaderClock, 1000);
-const state = { news: [], newsErrors: [], activeCategory: 'TUTTE', activeKeyword: '', trendTopics: [], googleTrendTopics: [], currentPage: 1, podcast: null, media: null, coverage: null, featured: null, highlights: {} };
+const state = { editorial: null, news: [], newsErrors: [], activeCategory: 'TUTTE', activeKeyword: '', trendTopics: [], googleTrendTopics: [], currentPage: 1, podcast: null, media: null, coverage: null, featured: null, highlights: {} };
+const editorialHero = document.getElementById('editorial-hero');
 const trendEl = { list: document.getElementById('trends-list'), updated: document.getElementById('trends-updated') };
 const el = {
   search: document.getElementById('search'),
@@ -457,6 +458,15 @@ function renderErrors() {
   el.newsErrorsDetails.hidden = state.newsErrors.length === 0;
 }
 
+function renderEditorialHero(){
+  if(!editorialHero)return;
+  const n=state.editorial;
+  if(!n){editorialHero.hidden=true;editorialHero.innerHTML='';return;}
+  const href='/redazione.html?id='+encodeURIComponent(n.id);
+  editorialHero.innerHTML='<a class="editorial-hero-link" href="'+href+'">'+(n.image_url?'<img class="editorial-hero-image" src="'+esc(n.image_url)+'" alt="">':'')+'<span class="editorial-hero-shade"></span><span class="editorial-hero-copy"><span class="editorial-hero-kicker">EDITORIALE · REDAZIONE</span><strong>'+esc(n.title)+'</strong><span class="editorial-hero-action">LEGGI L’EDITORIALE ↗</span></span></a>';
+  editorialHero.hidden=false;
+}
+
 async function load(force = false) {
   el.status.textContent = 'Aggiornamento delle fonti…';
   el.refreshBtn.disabled = true;
@@ -472,8 +482,9 @@ async function load(force = false) {
     const highlightsData = highlightsResponse.ok ? await highlightsResponse.json() : { highlights:{} };
     state.highlights = highlightsData.highlights || {};
     state.featured = state.highlights.featured || null;
-    const editorialItems = (editorialData.notes || []).map(note => ({ id:note.id, title:note.title, source:'A cura della Redazione', pubDate:note.published_at, summary:note.notes || '', image:note.image_url || '', link:'/redazione.html?id=' + encodeURIComponent(note.id), category:'REDAZIONE', isEditorial:true }));
-    state.news = [...(data.articles || []), ...editorialItems];
+    state.editorial = (editorialData.notes || []).find(note => note.title && note.notes) || null;
+    renderEditorialHero();
+    state.news = [...(data.articles || [])];
     state.newsErrors = data.errors || [];
     if (state.activeCategory !== 'TUTTE' && !state.news.some(item => newsCategory(item) === state.activeCategory)) state.activeCategory = 'TUTTE';
     render();
@@ -829,7 +840,7 @@ loginForm.addEventListener('submit', async event => {
 function renderRedArchive() {
   if (!redazione.notes.length) { redList.textContent = 'Nessuna nota salvata.'; return; }
   redList.innerHTML = redazione.notes.map(note =>
-    '<article class="redazione-note"><button type="button" class="redazione-note-title" data-edit-note="' + note.id + '">' + esc(note.title || 'Senza titolo') + '</button><span>' + esc(note.source || '') + (note.published_at ? ' · PUBBLICATA' : ' · BOZZA') + '</span><div class="redazione-note-tools"><button type="button" class="redazione-edit" data-edit-note="' + note.id + '">MODIFICA</button>' + (note.published_at ? '<button type="button" data-unpublish-note="' + note.id + '">RITIRA</button>' : '<button type="button" data-publish-note="' + note.id + '">PUBBLICA</button>') + '<button type="button" class="redazione-delete" data-delete-note="' + note.id + '">ELIMINA</button></div></article>'
+    '<article class="redazione-note"><button type="button" class="redazione-note-title" data-edit-note="' + note.id + '">' + esc(note.title || 'Senza titolo') + '</button><span>' + (note.published_at ? 'PUBBLICATO' : 'BOZZA') + '</span><div class="redazione-note-tools"><button type="button" class="redazione-edit" data-edit-note="' + note.id + '">MODIFICA</button>' + (note.published_at ? '<button type="button" data-unpublish-note="' + note.id + '">RITIRA</button>' : '<button type="button" data-publish-note="' + note.id + '">PUBBLICA</button>') + '<button type="button" class="redazione-delete" data-delete-note="' + note.id + '">ELIMINA</button></div></article>'
   ).join('');
 }
 async function refreshRedArchive() {
@@ -866,10 +877,10 @@ document.addEventListener('click', async event => {
   if (edit) {
     const note = redazione.notes.find(item => String(item.id) === edit.dataset.editNote);
     if (!note) return;
-    rf.id.value = note.id; rf.title.value = note.title || ''; rf.source.value = note.source || '';
-    rf.url.value = note.original_url || ''; rf.image.value = note.image_url || ''; updateRedazioneImagePreview(); rf.notes.value = note.notes || '';
+    rf.id.value = note.id; rf.title.value = note.title || ''; rf.source.value = ''; rf.url.value = '';
+    rf.url.value = ''; rf.image.value = note.image_url || ''; updateRedazioneImagePreview(); rf.notes.value = note.notes || '';
     redForm.querySelector('button[type="submit"]').textContent = 'SALVA MODIFICHE';
-    redMessage.textContent = 'Stai modificando una nota esistente. Le modifiche aggiorneranno la stessa nota, senza crearne una nuova.';
+    redMessage.textContent = 'Stai modificando un editoriale esistente. Le modifiche aggiorneranno la stessa pagina.';
     document.querySelector('.redazione-content').scrollTop = 0;
   }
   const publish = event.target.closest('[data-publish-note]');
@@ -878,7 +889,7 @@ document.addEventListener('click', async event => {
     const id = (publish || unpublish).dataset[publish ? 'publishNote' : 'unpublishNote'];
     const action = publish ? 'publish' : 'unpublish';
     const response = await redRequest('/api/redazione/notes/' + id + '/' + action, { method:'POST' });
-    if (response.ok) { redMessage.textContent = publish ? 'Contenuto pubblicato nel flusso.' : 'Contenuto ritirato dal flusso.'; await refreshRedArchive(); }
+    if (response.ok) { redMessage.textContent = publish ? 'Editoriale pubblicato in cima alla homepage.' : 'Editoriale ritirato dalla homepage.'; await refreshRedArchive(); }
     else redMessage.textContent = 'Operazione non riuscita.';
   }
   const del = event.target.closest('[data-delete-note]');
@@ -888,16 +899,16 @@ document.addEventListener('click', async event => {
   }
 });
 document.getElementById('redazione-new').addEventListener('click', () => {
-  redForm.reset(); rf.id.value = ''; redForm.querySelector('button[type="submit"]').textContent = 'SALVA NELL’ARCHIVIO'; updateRedazioneImagePreview(); redMessage.textContent = 'Nuova nota pronta.';
+  redForm.reset(); rf.id.value = ''; redForm.querySelector('button[type="submit"]').textContent = 'SALVA EDITORIALE'; updateRedazioneImagePreview(); redMessage.textContent = 'Nuovo editoriale pronto.';
 });
 redForm.addEventListener('submit', async event => {
   event.preventDefault();
-  const payload = { title:rf.title.value.trim(), source:rf.source.value.trim(), original_url:rf.url.value.trim(), image_url:rf.image.value.trim(), notes:rf.notes.value, extra_links:'' };
+  const payload = { title:rf.title.value.trim(), source:'', original_url:'', image_url:rf.image.value.trim(), notes:rf.notes.value, extra_links:'' };
   const id = rf.id.value;
   const response = await redRequest('/api/redazione/notes' + (id ? '/' + id : ''), { method:id ? 'PUT' : 'POST', body:JSON.stringify(payload) });
   const data = await response.json().catch(() => ({}));
   if (!response.ok) { redMessage.textContent = data.error || 'Salvataggio non riuscito.'; return; }
-  redMessage.textContent = id ? 'Modifiche salvate: la nota esistente è stata aggiornata.' : 'Nota salvata nell’archivio.'; rf.id.value = ''; redForm.querySelector('button[type="submit"]').textContent = 'SALVA NELL’ARCHIVIO'; await refreshRedArchive();
+  redMessage.textContent = id ? 'Modifiche all’editoriale salvate.' : 'Editoriale salvato in archivio: puoi pubblicarlo dall’archivio.'; rf.id.value = ''; redForm.querySelector('button[type="submit"]').textContent = 'SALVA NELL’ARCHIVIO'; await refreshRedArchive();
 });
 document.addEventListener('keydown', event => { if (event.key === 'Escape') closeRedPanel(); });
 
