@@ -583,7 +583,7 @@ app.get('/api/coverage', async (req,res) => {
     if (!pool) return res.json({enabled:false,title:'COVERAGE',description:'',afterPosts:5,screens:[]});
     const result=await pool.query('SELECT enabled,title,description,after_posts,screens FROM coverage_settings WHERE id=1');
     const item=result.rows[0]||{};
-    res.json({enabled:item.enabled===true,title:item.title||'COVERAGE',description:item.description||'',afterPosts:Number(item.after_posts||5),screens:Array.isArray(item.screens)?item.screens:[]});
+    res.json({enabled:item.enabled===true,title:item.title||'MULTILIVE',description:item.description||'',afterPosts:Number(item.after_posts||5),screens:Array.isArray(item.screens)?item.screens:[]});
   } catch {res.status(500).json({error:'COVERAGE non disponibile.'});}
 });
 app.get('/api/podcast', async (req,res) => {
@@ -786,7 +786,7 @@ app.put('/api/redazione/coverage', async (req,res) => {
     const afterPosts=Number(body.afterPosts||5);
     if(!Number.isInteger(afterPosts)||afterPosts<1||afterPosts>200)return res.status(400).json({error:'La posizione deve essere compresa tra 1 e 200 articoli.'});
     const incoming=Array.isArray(body.screens)?body.screens:[];
-    if(enabled&&(incoming.length<1||incoming.length>3))return res.status(400).json({error:'COVERAGE deve contenere da 1 a 3 video YouTube.'});
+    if(enabled&&(incoming.length<1||incoming.length>4))return res.status(400).json({error:'MULTILIVE deve contenere da 1 a 4 dirette YouTube.'});
     const screens=[];
     if(enabled){
       for(let i=0;i<incoming.length;i++){
@@ -801,7 +801,7 @@ app.put('/api/redazione/coverage', async (req,res) => {
         screens.push({videoId:id,title:String(entry.title||'').trim().slice(0,180),channel:String(entry.channel||'').trim().slice(0,100)});
       }
     }
-    const title=String(body.title||'COVERAGE').trim().slice(0,140)||'COVERAGE';
+    const title=String(body.title||'MULTILIVE').trim().slice(0,140)||'MULTILIVE';
     const description=String(body.description||'').trim().slice(0,300);
     const result=await pool.query("INSERT INTO coverage_settings(id,enabled,title,description,after_posts,screens,updated_at) VALUES(1,$1,$2,$3,$4,$5::jsonb,NOW()) ON CONFLICT(id) DO UPDATE SET enabled=EXCLUDED.enabled,title=EXCLUDED.title,description=EXCLUDED.description,after_posts=EXCLUDED.after_posts,screens=CASE WHEN EXCLUDED.enabled THEN EXCLUDED.screens ELSE coverage_settings.screens END,updated_at=NOW() RETURNING enabled,title,description,after_posts,screens",[enabled,title,description,afterPosts,JSON.stringify(screens)]);
     const item=result.rows[0];
